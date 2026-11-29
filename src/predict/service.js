@@ -8,6 +8,7 @@ import { EventEmitter } from "node:events";
 import { createSimulation, step, writeReport, interview, estimateCalls, claudeComplete, ConjureError } from "./vendor/conjure.ts";
 import { mockComplete, mockReportFetch } from "./mock.js";
 import { openaiComplete, openaiAsAnthropicFetch } from "./openai.js";
+import { mockMode } from "../config.js";
 
 const MAX_QUESTION = 500;
 const MAX_CONTEXT = 30000;
@@ -25,10 +26,13 @@ function storedGeo(geo) {
   return { country, categories, route };
 }
 
-function modelSetup({ mock, delayMs }) {
+export function modelSetup({ mock, delayMs } = {}) {
   const apiKey = process.env.ANTHROPIC_API_KEY || "";
   const openUrl = (process.env.CONJURE_LLM_URL || "").replace(/\/+$/, "");
-  const useMock = mock || process.env.CONJURE_MOCK === "1" || (!apiKey && !openUrl);
+  // Live only: the scripted mock runs only under CONJURE_MOCK=1 (the test suite) or when a
+  // caller passes mock explicitly in code; never as a fallback for a missing model.
+  const useMock = mock === true || mockMode();
+  if (!useMock && !apiKey && !openUrl) throw new ConjureError("No live model is configured on this server");
   if (useMock) return { mode: "mock", model: "mock", complete: mockComplete({ delayMs }), llm: { apiKey: "mock", model: "mock", fetchImpl: mockReportFetch() } };
   if (openUrl) {
     // An open-source model on an OpenAI-compatible server (Ollama by default) takes precedence.
@@ -49,6 +53,8 @@ export function publicView(rec, { full = false } = {}) {
     round: sim?.round ?? 0, rounds: sim?.rounds ?? rec.rounds, agents: sim?.personas.length ?? rec.agents,
     poles: sim?.poles, stats: sim?.stats ?? [], report: sim?.report ? { ...sim.report, steps: undefined } : undefined,
     calls: sim?.calls ?? 0, maxCalls: sim?.maxCalls,
+    research: rec.research || undefined,
+    sources: rec.sources,
   };
   if (rec.geo) view.geo = rec.geo;
   if (full && sim) {
@@ -61,13 +67,15 @@ export function publicView(rec, { full = false } = {}) {
 }
 
 export class PredictionService extends EventEmitter {
-  constructor({ dir, concurrency = Number(process.env.CONJURE_PREDICT_CONCURRENCY || 2), delayMs = 0, onFinish } = {}) {
+  constructor({ dir, concurrency = Number(process.env.CONJURE_PREDICT_CONCURRENCY || 2), delayMs = 0, onFinish, research } = {}) {
     super();
     this.setMaxListeners(200);
     this.dir = dir;
     this.concurrency = Math.max(1, concurrency);
     this.delayMs = delayMs;
     this.onFinish = onFinish;
+    // (question, { signal }) => research result; set when web search is available.
+    this.research = research;
     this.records = new Map();
     this.queue = [];
     this.running = 0;
@@ -107,9 +115,10 @@ export class PredictionService extends EventEmitter {
   }
 
   /** Validates input and queues a run. Throws ConjureError for bad input. */
-  async create({ product, user, source, question, context, agents, rounds, mock, geo }) {
+  async create({ product, user, source, question, context, agents, rounds, mock, research, geo }) {
     const q = typeof question === "string" ? question.trim() : "";
     if (!q) throw new ConjureError("Ask a question after @conjure");
+    if (!mock && !mockMode() && !process.env.ANTHROPIC_API_KEY && !process.env.CONJURE_LLM_URL) throw new ConjureError("No live model is configured on this server");
     if (q.length > MAX_QUESTION) throw new ConjureError(`Keep the question under ${MAX_QUESTION} characters`);
     if (context !== undefined && typeof context !== "string") throw new ConjureError("context must be text");
     if ((context ?? "").length > MAX_CONTEXT) throw new ConjureError(`Keep the context under ${MAX_CONTEXT} characters`);
@@ -118,7 +127,7 @@ export class PredictionService extends EventEmitter {
     const rec = {
       id: `pr_${crypto.randomBytes(9).toString("base64url")}`, product, user: typeof user === "string" ? user.slice(0, 120) : undefined,
       source: typeof source === "string" ? source.slice(0, 120) : undefined, question: q, context: (context ?? "").trim(),
-      agents: a, rounds: r, mock: Boolean(mock), status: "queued", createdAt: new Date().toISOString(),
+      agents: a, rounds: r, mock: Boolean(mock), research: Boolean(research) && !mock && Boolean(this.research), status: "queued", createdAt: new Date().toISOString(),
       estimate: estimateCalls(a, r).calls,
     };
     const clean = storedGeo(geo);
@@ -176,6 +185,22 @@ export class PredictionService extends EventEmitter {
     };
     try {
       let seed = rec.context;
+      if (rec.research) {
+        // Ground the world in today's web: a cited brief from Conjure Search, ahead of any notes.
+        try {
+          const r = await this.research(rec.question, { signal: controller.signal });
+          rec.sources = r.sources.filter((s) => s.cited || s.read).map(({ n, url, title, domain }) => ({ n, url, title, domain }));
+          seed = `${r.brief}${seed ? `
+
+Notes from the product:
+${seed}` : ""}`;
+          this.emitUpdate(rec);
+        } catch (err) {
+          if (controller.signal.aborted) throw err;
+          rec.researchError = String(err?.message || err).slice(0, 200);
+        }
+        checkCancel();
+      }
       if (seed.length < 40) {
         // A bare "@conjure question" has no background: draft a neutral brief to seed the world.
         seed = await setup.complete(
@@ -217,7 +242,9 @@ export class PredictionService extends EventEmitter {
 
   async ask(rec, agentId, question) {
     if (!rec.sim || rec.status !== "done") throw new ConjureError("Interview agents after the forecast finishes");
-    const setup = modelSetup({ mock: rec.mock || rec.mode === "mock" });
+    // Old offline demo forecasts have a scripted world; there is nothing live to interview.
+    if (rec.mode === "mock" && !mockMode()) throw new ConjureError("That was an offline demo forecast; ask a new question for a live one");
+    const setup = modelSetup({ mock: rec.mode === "mock" });
     const q = typeof question === "string" ? question : "";
     const answer = await interview(setup.complete, rec.sim, String(agentId ?? ""), q, (rec.interviews ?? []).filter((x) => x.agentId === agentId));
     (rec.interviews ??= []).push({ agentId, q: q.slice(0, 1000), a: answer, at: new Date().toISOString() });

@@ -56,3 +56,39 @@ test("tool calls round-trip in both directions", async () => {
   assert.deepEqual(second.content, [{ type: "text", text: "Done." }]);
   assert.deepEqual(second.usage, { input_tokens: 9, output_tokens: 2 });
 });
+
+test("a used-up free allowance surfaces the gateway's message", async () => {
+  const fetchImpl = async () =>
+    new Response(JSON.stringify({ error: { type: "free_allowance_used", message: "Conjure's free daily model allowance is used up. It resets at 00:00 UTC." } }), { status: 429 });
+  const cfg = { baseUrl: "http://m/v1", model: "m", apiKey: "k", fetchImpl };
+  await assert.rejects(openaiComplete(cfg)("s", "u"), (e) => e.status === 429 && /free daily model allowance/.test(e.message));
+  await assert.rejects(openaiAsAnthropicFetch(cfg)("x", { body: JSON.stringify({ system: "s", messages: [{ role: "user", content: "go" }] }) }), /resets at 00:00 UTC/);
+});
+
+test("a JSON step with broken syntax is asked again and the fixed reply is returned", async () => {
+  const replies = ['{"personas": [{"name": "A"} {"name": "B"}]}', '{"personas": [{"name": "A"}, {"name": "B"}]}'];
+  const { seen, fetchImpl } = fakeServer(() => ({ choices: [{ message: { content: replies.shift() } }] }));
+  const out = await openaiComplete({ baseUrl: "http://m/v1", model: "m", apiKey: "", fetchImpl })("Reply in JSON.", "go");
+  assert.deepEqual(JSON.parse(out).personas.length, 2);
+  assert.equal(seen.length, 2);
+  assert.match(seen[1].body.messages.at(-1).content, /not valid JSON/);
+});
+
+test("modelUsage reads the gateway's ledger and is null when unreachable", async () => {
+  const { modelUsage } = await import("../src/predict/openai.js");
+  const ok = await modelUsage({ baseUrl: "http://g/v1", apiKey: "k", fetchImpl: async (url, init) => {
+    assert.equal(url, "http://g/v1/usage");
+    assert.equal(init.headers.authorization, "Bearer k");
+    return new Response(JSON.stringify({ day: "2026-11-11", used: 565.7, limit: 9500, remaining: 8934.3 }));
+  } });
+  assert.equal(ok.remaining, 8934.3);
+  assert.equal(await modelUsage({ baseUrl: "http://g/v1", fetchImpl: async () => { throw new Error("down"); } }), null);
+  assert.equal(await modelUsage({ baseUrl: "" }), null);
+});
+
+test("thinking adds its own budget on top of each call's answer budget", async () => {
+  const { withThinking } = await import("../src/predict/openai.js");
+  assert.equal(withThinking(600, true, 4096), 4696);
+  assert.equal(withThinking(600, false, 4096), 600);
+  assert.equal(withThinking(undefined, true, 4096), undefined);
+});

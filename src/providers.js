@@ -1,6 +1,7 @@
 // Model providers. Both return Anthropic-shaped messages ({content, stop_reason, usage})
 // so the engine never needs to know which one it is talking to.
 import Anthropic from "@anthropic-ai/sdk";
+import { authHeaders } from "./llm-auth.js";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
@@ -144,6 +145,202 @@ export class MockProvider {
 
     return { role: "assistant", content: [{ type: "text", text: "Done." }], stop_reason: "end_turn", usage };
   }
+}
+
+// ---------------------------------------------------------------------------- Open weights
+
+import { parseUrls, poolFor, redactMessages } from "./resilience.js";
+
+/**
+ * Keyless open-weight models for the forge loop: Ollama, llama.cpp, vLLM, LM
+ * Studio or any other OpenAI-compatible /chat/completions server, run on
+ * hardware Infinitum controls. No API key is needed or sent; `apiKey` stays
+ * optional only for gateways that insist on a bearer header.
+ *
+ * Speaks the same Anthropic-shaped messages as ClaudeProvider, so the engine
+ * never needs to know which one it is talking to. Non-streamed (like
+ * MockProvider): the final text is handed to onText once, when it arrives.
+ */
+export const OPEN_WEIGHTS_DEFAULT_MODEL = "qwen3:8b";
+
+export class OpenWeightsProvider {
+  /** @param {object} [o] */
+  constructor({ baseUrl, model, apiKey, fetchImpl = fetch, timeoutMs = 600_000 } = {}) {
+    this.name = "open-weights";
+    const env = process.env;
+    // With no open-weight server of its own, the forge loop uses the conjure-llm gateway that
+    // predictions already use (CONJURE_LLM_*): free open-weight models, Cloudflare Access included.
+    this.viaGateway = !baseUrl && !env.CONJURE_OPEN_WEIGHTS_URL && Boolean(env.CONJURE_LLM_URL);
+    // CONJURE_OPEN_WEIGHTS_URL (or the constructor's baseUrl) may list several
+    // interchangeable servers, comma-separated; requests fail over down the list.
+    this.urls = parseUrls(baseUrl || env.CONJURE_OPEN_WEIGHTS_URL || (this.viaGateway ? env.CONJURE_LLM_URL : ""), ["http://localhost:11434/v1"]);
+    this.baseUrl = this.urls[0];
+    this.model = model || env.CONJURE_OPEN_WEIGHTS_MODEL || (this.viaGateway ? env.CONJURE_LLM_MODEL : "") || env.CONJURE_MODEL || OPEN_WEIGHTS_DEFAULT_MODEL;
+    this.apiKey = apiKey ?? env.CONJURE_OPEN_WEIGHTS_KEY ?? (this.viaGateway ? env.CONJURE_LLM_KEY ?? "" : "");
+    this.extraHeaders = this.viaGateway
+      ? {
+          ...(env.CONJURE_LLM_ACCESS_ID && env.CONJURE_LLM_ACCESS_SECRET
+            ? { "cf-access-client-id": env.CONJURE_LLM_ACCESS_ID, "cf-access-client-secret": env.CONJURE_LLM_ACCESS_SECRET }
+            : {}),
+          // Yandex Cloud AI Studio (Conjure Russia) wants the folder ID as OpenAI-Project.
+          ...(env.CONJURE_LLM_PROJECT ? { "openai-project": env.CONJURE_LLM_PROJECT } : {}),
+        }
+      : {};
+    // "none" skips Qwen3's thinking so the token budget goes to the answer.
+    this.reasoning = this.viaGateway ? env.CONJURE_LLM_REASONING || "" : "";
+    this.fetchImpl = fetchImpl;
+    this.timeoutMs = timeoutMs;
+  }
+
+  /**
+   * One call through the endpoint pool: retry with backoff, fail over between
+   * the listed servers, trip a circuit breaker on a dead one, and strip
+   * credentials from the prompt first (CONJURE_OPEN_WEIGHTS_REDACT=off disables).
+   * @param {string} path
+   * @param {RequestInit} init
+   */
+  fetch(path, init) {
+    const intEnv = (name, fallback) => {
+      const n = Number(process.env[name]);
+      return Number.isInteger(n) && n >= 0 ? n : fallback;
+    };
+    let body = init.body;
+    if (process.env.CONJURE_OPEN_WEIGHTS_REDACT !== "off" && typeof body === "string") {
+      try {
+        const parsed = JSON.parse(body);
+        if (Array.isArray(parsed.messages)) {
+          const { messages, count } = redactMessages(parsed.messages);
+          if (count) body = JSON.stringify({ ...parsed, messages });
+        }
+      } catch { /* not JSON: send as is */ }
+    }
+    const pool = poolFor(this.urls, { retries: intEnv("CONJURE_OPEN_WEIGHTS_RETRIES", 2), baseMs: intEnv("CONJURE_OPEN_WEIGHTS_RETRY_BASE_MS", 400) });
+    return pool.fetch(path, { ...init, body }, { fetchImpl: this.fetchImpl });
+  }
+
+  /**
+   * One model turn, same contract as ClaudeProvider.turn().
+   * @param {object} p
+   */
+  async turn({ system, messages, tools, jsonSchema, onText, phase, signal }) {
+    const body = {
+      model: this.model,
+      max_tokens: 64_000,
+      // Many open-weight servers accept response_format but ignore it, so the schema is
+      // also spelled out in the system prompt, which they do follow.
+      messages: openWeightsMessages(
+        jsonSchema ? `${system ?? ""}\n\nReply with only one JSON object, no prose and no code fences, matching this JSON Schema:\n${JSON.stringify(jsonSchema)}` : system,
+        messages,
+      ),
+      ...(tools?.length ? { tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } })) } : {}),
+      // Structured output for the plan step. Servers that predate response_format
+      // (older llama.cpp) still answer; the engine parses leniently and retries once.
+      ...(jsonSchema ? { response_format: { type: "json_schema", json_schema: { name: "output", schema: jsonSchema } } } : {}),
+      ...(this.reasoning ? { reasoning_effort: this.reasoning } : {}),
+    };
+    const res = await this.fetch("/chat/completions", {
+      method: "POST",
+      // The VM's own Yandex token only goes to the shared model server (CONJURE_LLM_URL).
+      headers: { "content-type": "application/json", ...(await authHeaders(this.apiKey, { vm: this.viaGateway })), ...this.extraHeaders },
+      body: JSON.stringify(body),
+      signal: signal ?? AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!res.ok) throw await openWeightsFailure(res);
+    const out = await res.json();
+    const msg = out.choices?.[0]?.message ?? {};
+    // Some servers inline the model's thinking; the engine only wants the answer.
+    let text = String(msg.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    // Some servers don't parse the model's own tool-call format (Qwen/Hermes <tool_call> tags)
+    // and hand it back as plain text; run those calls instead of ignoring them.
+    let calls = msg.tool_calls ?? [];
+    if (!calls.length && tools?.length) {
+      const fromText = textToolCalls(text);
+      if (fromText.calls.length) {
+        calls = fromText.calls;
+        text = fromText.text;
+      }
+    }
+    if (text && onText) onText(text, phase);
+    const content = [];
+    if (text) content.push({ type: "text", text });
+    for (const c of calls) {
+      let input = {};
+      try {
+        input = typeof c.function?.arguments === "string" ? lenientJson(c.function.arguments || "{}") ?? {} : c.function?.arguments ?? {};
+      } catch {
+        input = {};
+      }
+      content.push({ type: "tool_use", id: c.id || `toolu_ow_${++openWeightsCall}`, name: c.function?.name ?? "", input });
+    }
+    return {
+      role: "assistant",
+      content,
+      stop_reason: content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn",
+      usage: { input_tokens: out.usage?.prompt_tokens ?? 0, output_tokens: out.usage?.completion_tokens ?? 0 },
+    };
+  }
+}
+
+let openWeightsCall = 0;
+
+/**
+ * Pulls Hermes/Qwen-style `<tool_call>{"name":..,"arguments":{..}}</tool_call>` blocks out of
+ * plain text. Returns OpenAI-shaped calls and the text with those blocks removed.
+ * Tolerates a missing closing tag on the last block and invalid JSON escapes (e.g. a regex `\s`).
+ */
+export function textToolCalls(text) {
+  const calls = [];
+  const rest = String(text ?? "").replace(/<tool_call>\s*([\s\S]*?)\s*(?:<\/tool_call>|$)/g, (whole, body) => {
+    const call = lenientJson(body.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    if (!call || typeof call.name !== "string") return whole;
+    const args = call.arguments ?? call.parameters ?? call.input ?? {};
+    calls.push({ id: `toolu_ow_${++openWeightsCall}`, function: { name: call.name, arguments: typeof args === "string" ? args : JSON.stringify(args) } });
+    return "";
+  });
+  return { calls, text: calls.length ? rest.trim() : String(text ?? "") };
+}
+
+function lenientJson(s) {
+  try {
+    return JSON.parse(s);
+  } catch {}
+  // Double backslashes that don't start a valid JSON escape, and escape raw control characters in strings.
+  const fixed = s
+    .replace(/\\(?!["\\/bfnrtu])/g, "\\\\")
+    .replace(/"(?:[^"\\]|\\.)*"/g, (str) => str.replace(/[\u0000-\u001f]/g, (c) => ({ "\n": "\\n", "\r": "\\r", "\t": "\\t" })[c] ?? `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`));
+  try {
+    return JSON.parse(fixed);
+  } catch {
+    return null;
+  }
+}
+
+/** The model server's own error message, so a used-up allowance reads as such. */
+async function openWeightsFailure(res) {
+  const body = await res.json().catch(() => null);
+  return Object.assign(new Error(body?.error?.message || `Model server error ${res.status}`), { status: res.status });
+}
+
+/** Anthropic messages (system + text/tool_use/tool_result blocks) → OpenAI chat messages. */
+function openWeightsMessages(system, messages) {
+  const out = [{ role: "system", content: system ?? "" }];
+  for (const m of messages ?? []) {
+    if (typeof m.content === "string") {
+      out.push({ role: m.role, content: m.content });
+    } else if (m.role === "assistant") {
+      const text = m.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
+      const calls = m.content
+        .filter((b) => b.type === "tool_use")
+        .map((b) => ({ id: b.id, type: "function", function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }));
+      out.push({ role: "assistant", content: text, ...(calls.length ? { tool_calls: calls } : {}) });
+    } else {
+      for (const b of m.content) {
+        if (b.type === "tool_result") out.push({ role: "tool", tool_call_id: b.tool_use_id, content: String(b.content) });
+        else if (b.type === "text") out.push({ role: "user", content: b.text });
+      }
+    }
+  }
+  return out;
 }
 
 let mockId = 0;
