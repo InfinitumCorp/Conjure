@@ -143,17 +143,19 @@ describe("prediction service with staff sign-in", () => {
     assert.equal((await fetch(`${s.base}/v1/health`, { headers: auth(r.key) })).status, 200);
   });
 
-  test("there is no staff list: only CID_OWNERS sign in, and other Cumulus IDs are refused", async () => {
+  test("there is no staff list: only CID_OWNERS are staff; other Cumulus IDs get a user account, not the dashboard", async () => {
     // The staff routes are gone.
     assert.equal((await fetch(`${s.base}/api/admin/staff`, { method: "POST", headers: auth(OWNER), body: JSON.stringify({ name: "Ada", cid: "cid_ada" }) })).status, 404);
     const ov = await (await fetch(`${s.base}/api/admin/overview`, { headers: auth(OWNER) })).json();
     assert.equal(ov.staff, undefined);
-    // A Cumulus ID that isn't an owner can't sign in.
+    // A Cumulus ID that isn't an owner signs in as an ordinary user, never as staff.
     const start = await fetch(`${s.base}/auth/cid/start`, { redirect: "manual" });
     const state = new URL(start.headers.get("location")).searchParams.get("state");
     const login = await fetch(`${s.base}/auth/cid/callback?code=cid_ada&state=${state}`, { redirect: "manual", headers: { cookie: start.headers.get("set-cookie").split(";")[0] } });
-    assert.equal(login.status, 403);
-    assert.ok(!(login.headers.getSetCookie() || []).some((c) => c.startsWith("conjure_session=") && !/Max-Age=0|expires=Thu, 01 Jan 1970/i.test(c)));
+    assert.equal(login.status, 303);
+    const session = (login.headers.getSetCookie() || []).find((c) => c.startsWith("conjure_session="));
+    assert.ok(session);
+    assert.equal((await fetch(`${s.base}/api/admin/overview`, { headers: { cookie: session.split(";")[0] } })).status, 403);
     // Old cjs_ script tokens are not accepted.
     assert.equal((await fetch(`${s.base}/api/admin/overview`, { headers: { authorization: "Bearer cjs_anything" } })).status, 401);
   });
@@ -206,4 +208,16 @@ describe("drop-in @conjure routes for products", async () => {
     const off = createConjureRoutes({ conjure: null, secret: "x" });
     assert.equal((await off(post({ text: "@conjure q" }), { user: "u1" })).status, 503);
   });
+});
+
+test("live only: with no model configured, a forecast is refused rather than faked", async () => {
+  const saved = { m: process.env.CONJURE_MOCK, u: process.env.CONJURE_LLM_URL, k: process.env.ANTHROPIC_API_KEY };
+  process.env.CONJURE_MOCK = ""; process.env.CONJURE_LLM_URL = ""; process.env.ANTHROPIC_API_KEY = "";
+  try {
+    const { modelSetup } = await import("../src/predict/service.js");
+    assert.throws(() => modelSetup({}), /No live model/);
+    assert.equal(modelSetup({ mock: true }).mode, "mock");
+  } finally {
+    process.env.CONJURE_MOCK = saved.m ?? ""; process.env.CONJURE_LLM_URL = saved.u ?? ""; process.env.ANTHROPIC_API_KEY = saved.k ?? "";
+  }
 });

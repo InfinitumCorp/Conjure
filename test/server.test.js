@@ -45,7 +45,7 @@ async function readStream(res) {
 
 /** A stand-in Cumulus ID issuer: the code names the person who signed in. */
 async function fakeIssuer() {
-  const people = { owner: { cid: "cid_owner", username: "william" }, stranger: { cid: "cid_stranger", username: "nobody" } };
+  const people = { owner: { cid: "cid_owner", username: "william", name: "William", email: "william@cumuluscloud.app" }, stranger: { cid: "cid_stranger", username: "nobody" } };
   const seen = [];
   const server = http.createServer(async (req, res) => {
     let body = "";
@@ -123,10 +123,16 @@ describe("server with sign-in (CONJURE_ACCESS_TOKEN set)", () => {
     assert.equal(await via("evil.example"), `${s.base}/auth/cid/callback`);
   });
 
-  test("a Cumulus ID that is not on the staff list is refused", async () => {
+  test("any Cumulus ID can sign in, and gets the studio but not the staff dashboard or APIs", async () => {
     const r = await signIn(s.base, "stranger");
-    assert.equal(r.status, 403);
-    assert.doesNotMatch(r.headers.get("set-cookie") || "", /conjure_session=[^;]/);
+    assert.equal(r.status, 303);
+    const c = r.headers.getSetCookie().find((x) => x.startsWith("conjure_session=")).split(";")[0];
+    const home = await fetch(`${s.base}/`, { headers: { cookie: c } });
+    assert.equal(home.status, 200);
+    assert.match(await home.text(), /id="intent"/, "people land in the studio");
+    assert.equal((await fetch(`${s.base}/dashboard`, { headers: { cookie: c } })).status, 403);
+    assert.equal((await fetch(`${s.base}/api/admin/overview`, { headers: { cookie: c } })).status, 403);
+    assert.equal((await fetch(`${s.base}/v1/health`, { headers: { cookie: c } })).status, 403);
   });
 
   test("a forged state is refused", async () => {
@@ -145,6 +151,22 @@ describe("server with sign-in (CONJURE_ACCESS_TOKEN set)", () => {
     cookie = set.split(";")[0];
     assert.equal((await fetch(`${s.base}/`, { headers: { cookie } })).status, 200);
     assert.equal((await fetch(`${s.base}/api/history`, { headers: { cookie } })).status, 200);
+  });
+
+  test("the account bar learns who is signed in, and a same-origin GET /logout signs out", async () => {
+    const r = await signIn(s.base, "owner");
+    const jar = r.headers.getSetCookie().filter((c) => /^conjure_(session|who)=/.test(c)).map((c) => c.split(";")[0]).join("; ");
+    const me = await (await fetch(`${s.base}/api/me`, { headers: { cookie: jar } })).json();
+    assert.deepEqual([me.name, me.username, me.email, me.role], ["William", "william", "william@cumuluscloud.app", "admin"]);
+    assert.equal((await fetch(`${s.base}/api/me`)).status, 401);
+    const cross = await fetch(`${s.base}/logout`, { redirect: "manual", headers: { cookie: jar, "sec-fetch-site": "cross-site" } });
+    assert.notEqual(cross.headers.get("location"), "/login", "another site must not sign people out");
+    const out = await fetch(`${s.base}/logout`, { redirect: "manual", headers: { cookie: jar, "sec-fetch-site": "same-origin" } });
+    assert.equal(out.status, 303);
+    assert.equal(out.headers.get("location"), "/login");
+    assert.ok(out.headers.getSetCookie().some((c) => c.startsWith("conjure_session=;")));
+    const create = await fetch(`${s.base}/auth/cid/start?prompt=create`, { redirect: "manual" });
+    assert.equal(new URL(create.headers.get("location")).searchParams.get("prompt"), "create");
   });
 
   test("a Bearer token works for scripts", async () => {
@@ -173,9 +195,13 @@ describe("server with sign-in (CONJURE_ACCESS_TOKEN set)", () => {
     const done = events.find((e) => e.type === "done");
     assert.ok(done, `no done event: ${JSON.stringify(events.slice(-3))}`);
     assert.equal(done.manifest.verification.ok, true);
-    assert.equal((await fetch(`${s.preview}/${done.dir}/index.html`)).status, 200);
-    assert.equal((await fetch(`${s.preview}/${done.dir}/conjure.json`)).status, 404);
-    assert.equal((await fetch(`${s.preview}/${done.dir}/transcript.jsonl`)).status, 404);
+    const { previewBase } = await (await fetch(`${s.base}/api/status`, { headers: { cookie } })).json();
+    const space = previewBase.split("/").pop();
+    assert.match(space, /^k_[0-9a-f]{24}$/);
+    assert.equal((await fetch(`${s.preview}/${space}/${done.dir}/index.html`)).status, 200);
+    assert.equal((await fetch(`${s.preview}/${done.dir}/index.html`)).status, 404, "builds are only served under their account's space");
+    assert.equal((await fetch(`${s.preview}/${space}/${done.dir}/conjure.json`)).status, 404);
+    assert.equal((await fetch(`${s.preview}/${space}/${done.dir}/transcript.jsonl`)).status, 404);
     assert.equal((await fetch(`${s.preview}/..%2F..%2Fpackage.json`)).status, 400);
     const zip = await fetch(`${s.base}/api/download?dir=${done.dir}`, { headers: { cookie } });
     assert.equal(zip.status, 200);
@@ -237,5 +263,25 @@ describe("server without sign-in (local default)", () => {
     assert.equal(second.status, 409);
     ctrl.abort();
     await fetch(`${s.base}/api/cancel`, { method: "POST" });
+  });
+});
+
+describe("live only: a server with no model refuses work instead of faking it", () => {
+  let s;
+  before(async () => {
+    s = await startServer({ CONJURE_MOCK: "", CONJURE_LLM_URL: "", CONJURE_OPEN_WEIGHTS_URL: "", CONJURE_OPEN_WEIGHTS_MODEL: "", CONJURE_PROVIDER: "", ANTHROPIC_AUTH_TOKEN: "", ANTHROPIC_PROFILE: "" });
+  });
+  after(() => s?.stop());
+
+  test("status reports no live model", async () => {
+    const st = await (await fetch(`${s.base}/api/status`)).json();
+    assert.equal(st.live, false);
+    assert.equal(st.model, null);
+  });
+
+  test("a build is refused with 503, even when the request asks for the mock", async () => {
+    const r = await fetch(`${s.base}/api/conjure`, { method: "POST", headers: json, body: JSON.stringify({ intent: "a coin flipper", mock: true, flaw: true }) });
+    assert.equal(r.status, 503);
+    assert.match(await r.text(), /no live model/);
   });
 });
