@@ -5,4 +5,5 @@ conjured/
 android/build/
 .conjure-access-token
 conjure-data/
+android/.deps/
 data/geo/

@@ -164,7 +164,7 @@ function cookies(req) {
   return out;
 }
 
-/** A user or staff member (session cookie, owner or staff token), a product (product key), or null. */
+/** A user or the owner (session cookie or owner token), a product (product key), or null. */
 function principal(req) {
   const bearer = /^Bearer\s+(.+)$/i.exec(req.headers.authorization || "")?.[1]?.trim();
   if (bearer) return access.staffByToken(bearer) || access.productByKey(bearer);
@@ -241,7 +241,7 @@ async function handleLogin(req, res, url) {
   try {
     const signedIn = await finishSignIn({ ...CID, redirectUri: redirectUri(req), secret: access.secret, query: url.searchParams, cookies: cookies(req) });
     profile = signedIn.profile;
-    // Any Cumulus ID may sign in: owners and listed staff as staff, everyone else with their own account.
+    // Any Cumulus ID may sign in: CID_OWNERS as the owner, everyone else with their own account.
     who = await access.signInByCid(signedIn.profile, CID.owners);
     if (!who) {
       res.setHeader("set-cookie", clearPending(secure));
@@ -561,7 +561,6 @@ async function handleAdmin(req, res, url, who) {
         accounts: admin ? access.listUsers().length : undefined,
         day: summarize(last24), week: summarize(all.filter((r) => Date.now() - Date.parse(r.createdAt) < 7 * DAY)),
         products, known: KNOWN_PRODUCTS, search: search.configured,
-        staff: admin ? access.listStaff() : undefined,
         recent: all.slice(0, 50).map((r) => publicView(r)),
       });
     }
@@ -570,14 +569,11 @@ async function handleAdmin(req, res, url, who) {
       return rec ? json(res, 200, publicView(rec, { full: true })) : json(res, 404, { error: "no such prediction" });
     }
     if (write && p === "/api/admin/products") return json(res, 201, await access.addProduct(body, who));
-    if (write && p === "/api/admin/staff") return json(res, 201, await access.addStaff(body, who));
     let mm = /^\/api\/admin\/products\/([\w-]+)\/(rotate|revoke)$/.exec(p);
     if (write && mm) {
       if (mm[2] === "rotate") return json(res, 201, await access.rotateProduct(mm[1], who));
       return json(res, 200, { revoked: await access.revokeProduct(mm[1], who) });
     }
-    mm = /^\/api\/admin\/staff\/([\w-]+)\/revoke$/.exec(p);
-    if (write && mm) return json(res, 200, { revoked: await access.revokeStaff(mm[1], who) });
   } catch (err) {
     return json(res, 400, { error: err.message });
   }
