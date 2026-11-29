@@ -146,6 +146,9 @@
       <button id="go" class="btn-primary">Conjure</button>
       <button id="stop" class="btn-secondary" disabled>Stop</button>
     </div>
+    <div class="options" id="staffOptions" hidden>
+      <label class="check"><input type="checkbox" id="geo"> Geo routing</label>
+    </div>
     <details class="logwrap" open>
       <summary>Build log</summary>
       <div class="log" id="log" aria-live="polite"></div>
@@ -244,6 +247,14 @@ async function refresh(selectDir) {
   renderPlan(s.plan, s.me);
   $("mode").textContent = s.live ? `Live · ${String(s.model || "").replace(/^gpt:\/\/[^/]+\//, "").replace(/^@cf\/[^/]+\//, "")}` : "No live model is configured on this server";
   $("go").disabled = !s.live;
+  // Geo routing is a server-wide staff setting.
+  $("staffOptions").hidden = s.me?.kind !== "staff";
+  if (s.me?.kind === "staff") {
+    try {
+      const g = await (await fetch("/api/settings")).json();
+      if (typeof g.geoRouting === "boolean") $("geo").checked = g.geoRouting;
+    } catch {}
+  }
   watchServerRun(s);
   const h = await (await fetch("/api/history")).json();
   $("hist").innerHTML = "";
@@ -302,6 +313,7 @@ async function run(url, body) {
         if (!chunk.startsWith("data: ")) continue;
         const e = JSON.parse(chunk.slice(6));
         if (e.type === "start") line(`provider=${e.provider} model=${e.model}`, "dim");
+        else if (e.type === "geo") line(`geo route ${e.route}`, "dim");
         else if (e.type === "phase") line(`${e.phase[0].toUpperCase()}${e.phase.slice(1)}${e.attempt ? " #" + e.attempt : ""}`, "phase");
         else if (e.type === "plan") { line(`${e.plan.name}: ${e.plan.summary}`); e.plan.files.forEach(f => line(`  · ${f.path} — ${f.purpose}`, "dim")); }
         else if (e.type === "text" && e.phase === "forge") stream(e.text);
@@ -340,6 +352,16 @@ $("stop").onclick = async () => {
   if (running) running.abort();
   else setTimeout(refresh, 500); // a server-side run started elsewhere
 };
+$("geo").addEventListener("change", async () => {
+  const on = $("geo").checked;
+  try {
+    const res = await fetch("/api/settings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ geoRouting: on }) });
+    if (!res.ok) throw new Error(await res.text());
+  } catch {
+    $("geo").checked = !on;
+    line("Could not save geo routing", "bad");
+  }
+});
 $("intent").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("go").click(); });
 $("change").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("apply").click(); });
 // Pause motion (house rule: a visible control, plus prefers-reduced-motion).

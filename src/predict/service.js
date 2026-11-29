@@ -12,6 +12,19 @@ import { mockMode } from "../config.js";
 
 const MAX_QUESTION = 500;
 const MAX_CONTEXT = 30000;
+const GEO_TAG = /^[A-Za-z0-9_.:@!+-]{1,64}$/;
+
+/** Keeps a server-built geo annotation. Drops anything that is not a route label. */
+function storedGeo(geo) {
+  if (!geo || typeof geo !== "object") return undefined;
+  const country = typeof geo.country === "string" && GEO_TAG.test(geo.country) ? geo.country : null;
+  const categories = Array.isArray(geo.categories)
+    ? [...new Set(geo.categories.filter((c) => typeof c === "string" && GEO_TAG.test(c)))].slice(0, 32)
+    : [];
+  const route = typeof geo.route === "string" && /^(country|category):[A-Za-z0-9_.:@!+-]{1,64}$/.test(geo.route) ? geo.route : null;
+  if (!route) return undefined;
+  return { country, categories, route };
+}
 
 export function modelSetup({ mock, delayMs } = {}) {
   const apiKey = process.env.ANTHROPIC_API_KEY || "";
@@ -43,6 +56,7 @@ export function publicView(rec, { full = false } = {}) {
     research: rec.research || undefined,
     sources: rec.sources,
   };
+  if (rec.geo) view.geo = rec.geo;
   if (full && sim) {
     view.summary = sim.seedSummary;
     view.entities = sim.entities;
@@ -101,7 +115,7 @@ export class PredictionService extends EventEmitter {
   }
 
   /** Validates input and queues a run. Throws ConjureError for bad input. */
-  async create({ product, user, source, question, context, agents, rounds, mock, research }) {
+  async create({ product, user, source, question, context, agents, rounds, mock, research, geo }) {
     const q = typeof question === "string" ? question.trim() : "";
     if (!q) throw new ConjureError("Ask a question after @conjure");
     if (!mock && !mockMode() && !process.env.ANTHROPIC_API_KEY && !process.env.CONJURE_LLM_URL) throw new ConjureError("No live model is configured on this server");
@@ -116,6 +130,8 @@ export class PredictionService extends EventEmitter {
       agents: a, rounds: r, mock: Boolean(mock), research: Boolean(research) && !mock && Boolean(this.research), status: "queued", createdAt: new Date().toISOString(),
       estimate: estimateCalls(a, r).calls,
     };
+    const clean = storedGeo(geo);
+    if (clean) rec.geo = clean;
     this.records.set(rec.id, rec);
     await this.save(rec);
     this.queue.push(rec);

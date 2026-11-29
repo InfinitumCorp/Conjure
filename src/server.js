@@ -18,6 +18,8 @@ import { SearchService } from "./search/index.js";
 import { modelUsage } from "./predict/openai.js";
 import { GuessGuard, clientIp } from "./guard.js";
 import { ConjureError as PredictError } from "./predict/vendor/conjure.ts";
+import { annotate, chooseClientIp, geoDataDir, geoEnabled } from "./geo.js";
+import { SettingsStore } from "./settings.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(here, "..", "public");
@@ -38,6 +40,22 @@ const MOCK_DELAY = Number(process.env.CONJURE_MOCK_DELAY || 0);
 // Staff, product keys, predictions and usage. Kept outside OUT: the preview server serves OUT.
 const DATA = path.resolve(process.env.CONJURE_DATA || "conjure-data");
 const access = await new AccessStore({ file: path.join(DATA, "access.json"), ownerToken: ACCESS_TOKEN }).load();
+const settings = await new SettingsStore(path.join(DATA, "settings.json")).load();
+let geoWarned = false;
+function geoAnnotation(req, body, text) {
+  if (!geoEnabled(process.env, settings.geoRouting)) return null;
+  try {
+    const found = annotate({ dir: geoDataDir(), ip: chooseClientIp(body?.clientIp, req.socket?.remoteAddress), text });
+    if (found) console.log(`geo route ${found.route}`);
+    return found;
+  } catch (err) {
+    if (!geoWarned) {
+      geoWarned = true;
+      console.error(`geo datasets unavailable: ${err.message}`);
+    }
+    return null;
+  }
+}
 const guesses = new GuessGuard();
 // Conjure Search: answers from the live web with citations (Yandex Search API, in Russia).
 const search = new SearchService();
@@ -45,7 +63,10 @@ const predictions = new PredictionService({
   dir: path.join(DATA, "predictions"),
   research: search.configured ? (question, o) => search.brief(question, o) : undefined,
   delayMs: MOCK_DELAY,
-  onFinish: (rec) => access.logUsage({ kind: "prediction", id: rec.id, product: rec.product, user: rec.user, status: rec.status, ms: rec.ms, calls: rec.sim?.calls ?? 0, mode: rec.mode }),
+  onFinish: (rec) => access.logUsage({
+    kind: "prediction", id: rec.id, product: rec.product, user: rec.user, status: rec.status, ms: rec.ms, calls: rec.sim?.calls ?? 0, mode: rec.mode,
+    ...(rec.geo ? { geo: rec.geo } : {}),
+  }),
 });
 await predictions.load();
 // Plans come from the Cumulus billing hub (CONJURE_BILLING_URL can point at a mirror). No Stripe keys here.
@@ -308,7 +329,7 @@ async function planOf(req, who) {
 }
 
 /** Streams a run's events as server-sent events. Each run belongs to the account that started it. */
-async function runJob(req, res, who, job, label) {
+async function runJob(req, res, who, job, label, geo) {
   // Live only: no model, no run (never a demo build).
   if (!liveModelConfigured() && !mockMode()) return res.writeHead(503).end("no live model is configured on this server");
   const space = access.spaceFor(who);
@@ -334,6 +355,7 @@ async function runJob(req, res, who, job, label) {
   const send = (e) => !res.writableEnded && res.write(`data: ${JSON.stringify(e)}\n\n`);
   const provider = makeProvider({ delayMs: MOCK_DELAY });
   send({ type: "start", id, provider: provider.name, model: provider.model });
+  if (geo) send({ type: "geo", country: geo.country, categories: geo.categories, route: geo.route });
 
   const onEvent = (e) => {
     if (e.type === "error") return; // reported below with a friendly message
@@ -469,7 +491,8 @@ async function handleV1(req, res, url, who) {
     }
     try {
       // Live only: a caller can't ask for a demo forecast.
-      const rec = await predictions.create({ ...body, product, user: body.user, mock: false });
+      const rec = await predictions.create({ ...body, product, user: body.user, mock: false, geo: geoAnnotation(req, body, `${body.question || ""}
+${body.context || ""}`) });
       if (who.kind === "product") access.touchProduct(who.record);
       return json(res, 202, publicView(rec));
     } catch (err) {
@@ -620,6 +643,20 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && (url.pathname === "/studio" || url.pathname === "/index.html")) {
     return serveFile(res, path.join(PUBLIC, "index.html"));
   }
+  // Geo routing is a server-wide setting: staff only.
+  if (url.pathname === "/api/settings" && who.kind !== "staff") return json(res, 403, { error: "staff only" });
+  if (req.method === "GET" && url.pathname === "/api/settings") return json(res, 200, settings.view());
+  if (req.method === "POST" && url.pathname === "/api/settings") {
+    let payload;
+    try {
+      payload = await readJson(req);
+    } catch {
+      return json(res, 400, { error: "invalid JSON" });
+    }
+    if (!payload || typeof payload.geoRouting !== "boolean") return json(res, 400, { error: "geoRouting must be true or false" });
+    await settings.setGeoRouting(payload.geoRouting);
+    return json(res, 200, settings.view());
+  }
   const space = access.spaceFor(who);
   // Admins may name another account's space (from ?all=1 history) to download its builds.
   const spaceParam = url.searchParams.get("space");
@@ -692,7 +729,7 @@ const server = http.createServer(async (req, res) => {
       }
       await fs.mkdir(spaceDir(space), { recursive: true });
       return runJob(req, res, who, (provider, signal, onEvent) =>
-        conjure({ intent: payload.intent, provider, outDir: spaceDir(space), signal, onEvent }), payload.intent.slice(0, 120));
+        conjure({ intent: payload.intent, provider, outDir: spaceDir(space), signal, onEvent }), payload.intent.slice(0, 120), geoAnnotation(req, payload, payload.intent));
     }
     // Refinements only ever touch the caller's own builds.
     const dir = typeof payload.dir === "string" && !payload.dir.includes("/") && !payload.dir.includes("\\") ? confined(spaceDir(space), payload.dir) : null;
@@ -706,7 +743,7 @@ const server = http.createServer(async (req, res) => {
       return res.writeHead(400).end("change must be a non-empty string under 4000 chars");
     }
     return runJob(req, res, who, (provider, signal, onEvent) =>
-      refine({ dir, change: payload.change, provider, signal, onEvent }), `refine ${payload.dir}: ${payload.change.slice(0, 100)}`);
+      refine({ dir, change: payload.change, provider, signal, onEvent }), `refine ${payload.dir}: ${payload.change.slice(0, 100)}`, geoAnnotation(req, payload, payload.change));
   }
   res.writeHead(404).end("not found");
 });
