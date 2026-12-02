@@ -135,6 +135,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - No bugs found; no source changed.
   - Tests: 312 passing, 0 failing (was 305).
 
+## Round 17 (2026-12-03)
+
+- **Tests for the interface translations** (`test/i18n.test.js`, no source change)
+  - `public/i18n/` had no tests. The catalogs are generated and committed, and the vendored runtime decides language, direction, placeholders and fallback on both pages.
+  - 11 new tests cover: the English catalog matching `locales/en.json`; every catalog being a language in `LOCALES`; the language menu only offering languages that have a catalog; every catalog string non-empty for every English key; `{n}` placeholders matching the English string in each translation; `baseLanguage`, `directionOf` (ar/fa right to left), `format`; `detectLocale` precedence (stored choice, then `?lang=`, then browser languages, then English); and `createI18n` translating, falling back to English and matching placeholder strings in the current language.
+  - **Finding (not a code bug):** only `en` is in `public/i18n/catalogs.js`. The other eight languages in `LOCALES` have no generated catalog yet, so the live language menu offers English only. Generating them needs the build-time translate step (`infinitum-nexus` packages/i18n, with its API access), which cannot run offline here. Not attempted.
+  - Tests: 323 passing, 0 failing (was 312).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
