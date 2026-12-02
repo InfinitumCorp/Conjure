@@ -159,6 +159,13 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - No bugs found; no source changed. Note: `ipv4ToInt` accepts leading zeros (`01.2.3.4` is read as `1.2.3.4`); the tests do not pin that either way.
   - Tests: 373 passing, 0 failing (was 360).
 
+## Round 20 (2026-12-03)
+
+- **IPv4 leading zeros refused** (`src/geo.js` `ipv4ToInt`, tests in `test/geo-ip.test.js`)
+  - Round 19 noted that `01.2.3.4` was read as `1.2.3.4`. Some resolvers (inet_aton) read a leading zero as octal, so the same string could mean a different address to different components. Octets are now strict: `0` or 1–3 digits with no leading zero. The client-IP geo lookup refuses such input and falls back to the socket address, as it already does for other malformed input.
+  - Tests cover `ipv4ToInt`, `normalizeIp` (bare and IPv4-mapped forms) and the existing valid forms.
+  - Tests: 374 passing, 0 failing (was 373; 1 new test).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

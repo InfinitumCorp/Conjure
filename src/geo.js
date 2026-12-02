@@ -353,7 +353,8 @@ export function ipv4ToInt(value) {
   if (parts.length !== 4) return null;
   let n = 0;
   for (const part of parts) {
-    if (!/^\d{1,3}$/.test(part)) return null;
+    // No leading zeros: "010" is octal to some resolvers (inet_aton), so it is refused rather than guessed.
+    if (!/^(0|[1-9]\d{0,2})$/.test(part)) return null;
     const octet = Number(part);
     if (octet > 255) return null;
     n = (n * 256 + octet) >>> 0;

@@ -22,6 +22,14 @@ describe("ipv4ToInt", () => {
     assert.equal(ipv4ToInt("1.2.3.4a"), null);
     assert.equal(ipv4ToInt(""), null);
   });
+
+  test("refuses leading zeros, which some resolvers read as octal", () => {
+    assert.equal(ipv4ToInt("010.0.0.1"), null);
+    assert.equal(ipv4ToInt("10.00.0.1"), null);
+    assert.equal(ipv4ToInt("1.2.3.01"), null);
+    assert.equal(ipv4ToInt("0.0.0.0"), 0);
+    assert.equal(ipv4ToInt("10.0.0.1"), 0x0a000001);
+  });
 });
 
 describe("parseIpv6", () => {
@@ -64,6 +72,8 @@ describe("normalizeIp and chooseClientIp", () => {
 
   test("refuses host:port, empty, oversized, out-of-range and non-string input", () => {
     assert.equal(normalizeIp("1.2.3.4:80"), null);
+    assert.equal(normalizeIp("010.0.0.1"), null);
+    assert.equal(normalizeIp("::ffff:010.0.0.1"), null);
     assert.equal(normalizeIp("   "), null);
     assert.equal(normalizeIp("1".repeat(65)), null);
     assert.equal(normalizeIp("999.1.1.1"), null);
