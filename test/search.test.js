@@ -22,6 +22,9 @@ describe("crawler safety", () => {
       assert.equal(blockedAddress(ip), true, ip);
     }
     assert.equal(blockedAddress("::ffff:808:808"), false, "::ffff:8.8.8.8");
+    // 6to4 (2002::/16) is judged by the IPv4 address in its second and third groups.
+    for (const ip of ["2002:7f00:1::", "2002:7f00::1", "2002:a9fe:a9fe::", "2002:a00:1::"]) assert.equal(blockedAddress(ip), true, ip);
+    for (const ip of ["2002:808:808::", "2002:5db8:d822::1"]) assert.equal(blockedAddress(ip), false, ip);
     for (const bad of ["http://[::ffff:127.0.0.1]/", "http://[::ffff:169.254.169.254]/latest/meta-data/", "http://[::7f00:1]/"]) {
       assert.equal(allowedUrl(bad), null, bad);
     }

@@ -36,6 +36,12 @@ export function blockedAddress(ip) {
       const n = parseInt(mapped[1], 16) * 65536 + parseInt(mapped[2], 16);
       return blockedAddress([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."));
     }
+    // 6to4 (2002::/16) carries an IPv4 address in its second and third groups; judge that address too.
+    const groups = ipv6Groups(v);
+    if (groups && groups[0] === 0x2002) {
+      const n = groups[1] * 65536 + groups[2];
+      return blockedAddress([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."));
+    }
     // "::" and "::1", plus the deprecated IPv4-compatible and translated ::/96 forms: nothing public starts with "::".
     return v.startsWith("::") || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe8") ||
       v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") || v.startsWith("ff") || v.startsWith("64:ff9b");
@@ -50,6 +56,20 @@ function canonicalIPv6(ip) {
   } catch {
     return null;
   }
+}
+
+/** The eight 16-bit groups of a canonical (compressed) IPv6 address, or null if it doesn't parse. */
+function ipv6Groups(v) {
+  const halves = v.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? head.length !== 8 : missing < 1) return null;
+  const fill = new Array(halves.length === 2 ? missing : 0).fill("0");
+  const all = [...head, ...fill, ...tail];
+  if (all.length !== 8 || !all.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null;
+  return all.map((g) => parseInt(g, 16));
 }
 
 /** A DNS lookup that refuses blocked addresses; used by the socket itself. */

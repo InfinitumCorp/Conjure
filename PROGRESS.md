@@ -174,6 +174,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - The new test covers both spellings, the `::ffff:0:0` and `::` forms, and `allowedUrl` refusing the bracketed literals.
   - Tests: 375 passing, 0 failing (was 374; 1 new test).
 
+## Round 22 (2026-12-03)
+
+- **Security fix: the page crawler let 6to4 addresses through** (`src/search/crawl.js`, tests in `test/search.test.js`)
+  - 6to4 addresses (`2002::/16`) carry an IPv4 address in their second and third groups. `blockedAddress` did not look at them, so `http://[2002:7f00:1::]/` (embeds 127.0.0.1) was accepted by `allowedUrl`, and the socket guard did not refuse it either.
+  - `blockedAddress` now expands the canonical IPv6 form (new `ipv6Groups` helper) and judges a 2002:: address by the IPv4 address it embeds, the same way the mapped `::ffff:` forms already are. Public embedded addresses (for example `2002:5db8:d822::1`, which is 93.184.216.34) are still allowed.
+  - Tests cover blocked embeddings (loopback, metadata, 10/8, the `2002:7f00::1` spelling that expands to 127.0.0.0) and public ones.
+  - Tests: 375 passing, 0 failing (unchanged count: the assertions were added to the existing crawler-safety test).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
