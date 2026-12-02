@@ -87,6 +87,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - No bugs found; no source changed.
   - Tests: 254 passing, 0 failing (was 224).
 
+## Round 11 (2026-12-03)
+
+- **Direct tests for the staff preferences store** (`test/settings.test.js`, no source change)
+  - `src/settings.js` holds the geo-routing switch. Only the geo tests touched it, through the server.
+  - 11 new tests cover: `conjureDataDir` honouring `CONJURE_DATA` (resolved to an absolute path) and its default; defaults on a fresh store; a missing file loading as defaults without writing anything; a damaged file loading as defaults; only a literal `true` turning routing on at load and at `setGeoRouting` (strings, numbers, null and missing values stay off); a saved value read back by a new store; `save` writing only the known keys, creating the directory and leaving no `.tmp` file; the file being mode 0600 on POSIX; and `view()` returning a fresh object.
+  - No bugs found; no source changed.
+  - Tests: 265 passing, 0 failing (was 254).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
