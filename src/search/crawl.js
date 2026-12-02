@@ -27,13 +27,29 @@ export function blockedAddress(ip) {
       (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
   }
   if (net.isIPv6(ip)) {
-    const v = ip.toLowerCase();
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
-    if (mapped) return blockedAddress(mapped[1]);
-    return v === "::" || v === "::1" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe8") ||
+    // The WHATWG URL parser rewrites an embedded IPv4 as hex (::ffff:127.0.0.1 becomes ::ffff:7f00:1), so
+    // compare the canonical form, not the spelling the caller passed in.
+    const v = canonicalIPv6(ip);
+    if (!v) return true;
+    const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(v);
+    if (mapped) {
+      const n = parseInt(mapped[1], 16) * 65536 + parseInt(mapped[2], 16);
+      return blockedAddress([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."));
+    }
+    // "::" and "::1", plus the deprecated IPv4-compatible and translated ::/96 forms: nothing public starts with "::".
+    return v.startsWith("::") || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe8") ||
       v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") || v.startsWith("ff") || v.startsWith("64:ff9b");
   }
   return true;
+}
+
+/** The compressed lowercase form of an IPv6 address (as the URL parser writes it), or null if it won't parse. */
+function canonicalIPv6(ip) {
+  try {
+    return new URL(`http://[${ip}]/`).hostname.slice(1, -1).toLowerCase();
+  } catch {
+    return null;
+  }
 }
 
 /** A DNS lookup that refuses blocked addresses; used by the socket itself. */

@@ -16,6 +16,18 @@ describe("crawler safety", () => {
     for (const ip of ["93.158.134.3", "8.8.8.8", "172.32.0.1", "2a02:6b8::2:242"]) assert.equal(blockedAddress(ip), false, ip);
   });
 
+  test("IPv4-mapped and IPv4-compatible IPv6 are judged by the IPv4 address they carry", () => {
+    // The URL parser turns ::ffff:127.0.0.1 into ::ffff:7f00:1; both spellings must be refused.
+    for (const ip of ["::ffff:7f00:1", "::ffff:a9fe:a9fe", "::ffff:a00:1", "0:0:0:0:0:ffff:127.0.0.1", "::7f00:1", "::ffff:0:0", "::"]) {
+      assert.equal(blockedAddress(ip), true, ip);
+    }
+    assert.equal(blockedAddress("::ffff:808:808"), false, "::ffff:8.8.8.8");
+    for (const bad of ["http://[::ffff:127.0.0.1]/", "http://[::ffff:169.254.169.254]/latest/meta-data/", "http://[::7f00:1]/"]) {
+      assert.equal(allowedUrl(bad), null, bad);
+    }
+    assert.ok(allowedUrl("http://[::ffff:8.8.8.8]/"));
+  });
+
   test("only public http(s) URLs on standard ports are accepted", () => {
     assert.ok(allowedUrl("https://ya.ru/news"));
     assert.ok(allowedUrl("http://example.com/a#frag"));

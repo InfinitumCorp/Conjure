@@ -166,6 +166,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - Tests cover `ipv4ToInt`, `normalizeIp` (bare and IPv4-mapped forms) and the existing valid forms.
   - Tests: 374 passing, 0 failing (was 373; 1 new test).
 
+## Round 21 (2026-12-03)
+
+- **Security fix: the page crawler let IPv4-mapped IPv6 addresses through** (`src/search/crawl.js`, tests in `test/search.test.js`)
+  - Conjure Search fetches pages from the server, and the guard is meant to refuse loopback, link-local and metadata addresses. The WHATWG URL parser rewrites `[::ffff:127.0.0.1]` as `[::ffff:7f00:1]`, and `blockedAddress` only matched the dotted form. So `http://[::ffff:127.0.0.1]/` and `http://[::ffff:169.254.169.254]/` were accepted by `allowedUrl` and the socket would connect to them. Confirmed with a direct call before the fix (both reported as allowed).
+  - `blockedAddress` now compares the canonical IPv6 form (via the URL parser), judges the hex-mapped form by the IPv4 address it carries, and blocks every `::`-prefixed address (unspecified, loopback, IPv4-compatible `::/96`). Public mapped addresses such as `::ffff:8.8.8.8` are still allowed.
+  - The new test covers both spellings, the `::ffff:0:0` and `::` forms, and `allowedUrl` refusing the bracketed literals.
+  - Tests: 375 passing, 0 failing (was 374; 1 new test).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
