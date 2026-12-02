@@ -64,6 +64,13 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - 6 new tests cover: a round trip of several entries (central directory walk, local header agreement, inflate and CRC check per entry); deflate chosen for repetitive text and store for a one-byte file; backslash paths written with forward slashes; non-ASCII names with the UTF-8 flag; the DOS timestamp packing at 2-second resolution; and an empty archive being just the end record.
   - Tests: 201 passing, 0 failing (was 195).
 
+## Round 8 (2026-12-03)
+
+- **Direct tests for the sandboxed workspace** (`test/workspace.test.js`, no source change)
+  - `src/workspace.js` confines every model-supplied path and bounds what a run writes, but only one assertion in `conjure.test.js` touched it.
+  - 10 new tests cover: `init` creating the root; nested relative paths staying inside; refusal of empty, non-string, rooted, drive-letter, `..` (both separators) and root-only paths; a UTF-8 write/read round trip with backslash normalisation; refusal of non-string contents without writing anything; the 512 KiB per-file limit at the exact boundary (counted in UTF-8 bytes); the 60-file limit for new files while overwrites still succeed; sorted recursive `list` and a missing root listing as empty; and `WorkspaceError` being an `Error` subclass.
+  - Tests: 211 passing, 0 failing (was 201).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
