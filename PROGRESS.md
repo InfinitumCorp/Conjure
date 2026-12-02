@@ -143,6 +143,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - **Finding (not a code bug):** only `en` is in `public/i18n/catalogs.js`. The other eight languages in `LOCALES` have no generated catalog yet, so the live language menu offers English only. Generating them needs the build-time translate step (`infinitum-nexus` packages/i18n, with its API access), which cannot run offline here. Not attempted.
   - Tests: 323 passing, 0 failing (was 312).
 
+## Round 18 (2026-12-03)
+
+- **Direct tests for the @conjure client SDK** (`test/client-sdk.test.js`, no source change)
+  - `client/conjure.mjs` ships to products, but only type checks and incidental predict/geo tests reached it. Runtime behaviour was untested.
+  - 37 new tests, all against a fake fetch (no network), cover: `parseConjureMention` (emails and longer handles not matched, question vs. context placement, bare mention, 500-character cap); `formatForecast` for failed, running and finished runs; `infinitumGeoEnabled` values; `ConjureApiError` fields; `createConjure` guards, trailing-slash trimming, the bearer header, path encoding, error messages (JSON, empty and non-JSON bodies); `wait` reporting each status/round once and the 504 deadline; `handleMention` with no mention, a bare mention and `wait: false`; `createConjureRoutes` (401, 503, 415, 400, 32000-character limit, `mention: false`, signed ticket followed by its owner only, a tampered signature, source and context handling, 404s, 502 and 429 passthrough); and the Node adapters `toWebRequest` (headers, 64 KiB limit, GET without body) and `sendWebResponse`.
+  - No bugs found in the SDK; no source changed.
+  - Tests: 360 passing, 0 failing (was 323).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
