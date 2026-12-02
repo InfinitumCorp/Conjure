@@ -50,6 +50,13 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - No prices or code changed. The rates are first-party list prices as written in the file; they were not re-checked against current pricing.
   - Tests: 187 passing, 0 failing (was 180).
 
+## Round 6 (2026-12-03)
+
+- **Direct tests for model selection from the environment** (`test/config.test.js`, no source change)
+  - `src/config.js` decides whether a run is live or scripted and which provider it gets. Only `intEnv` and `openWeightsConfigured` were covered directly.
+  - 8 new tests cover: `hasCredentials` for an API key, auth token or profile; `liveModelConfigured` (mock is not live; credentials, the gateway or a forced provider are); `makeProvider` throwing `NoLiveModelError` when nothing is configured; the mock only when asked for; Claude defaults (model, fallbacks, 3 retries, SDK timeout) and overrides from env; bad `CONJURE_MAX_RETRIES` and `CONJURE_TIMEOUT_MS` raising errors rather than defaulting; the gateway-only open-weights path; and `CONJURE_PROVIDER=open-weights` overriding credentials.
+  - Tests: 195 passing, 0 failing (was 187).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
