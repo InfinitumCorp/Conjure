@@ -1,0 +1,22 @@
+# Conjure build progress
+
+Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MILESTONES.md`; this file logs what each overnight build round finished.
+
+## Status at start of round 1 (2026-12-03)
+
+- `npm test`: 151 passing, 0 failing.
+- Open milestone items that need live services, so they were not attempted offline: M5 live baseline on the Russia models and the live re-run of the markdown case; M6 one-click deploy of a deliverable (needs the Vercel connector); M7 items (live eval, custom domain, backups, release-signed APK).
+- Only remaining `TODO` comments are in `android/src/.../AdsConfig.java` and `AmplitudeConfig.java`, and they are build-tool notes, not unfinished code.
+
+## Done
+
+- **Client SDK typings sync** (`client/conjure.d.mts`, `test/client-types.test.js`)
+  - `infinitumGeoEnabled` was exported at runtime but not declared in the typings. Now declared.
+  - `clientIp` was accepted by `handleMention`, `start` and `predict` at runtime but missing from the types. Now typed on `PredictOptions` and `handleMention`.
+  - New test fails if any runtime export is undeclared, if a client method is missing from `ConjureClient`, or if `clientIp` loses its type.
+  - Tests: 154 passing (3 new).
+
+## Next candidates
+
+- Run the offline eval (`npm run eval -- --mock`) and record its output here.
+- Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

@@ -42,8 +42,12 @@ export interface PredictOptions {
   source?: string;
   agents?: number;
   rounds?: number;
+  /** Only used when INFINITUM_GEO_ENABLED is on; otherwise ignored. */
+  clientIp?: string;
 }
 
+/** Product-side opt-in for geo. Off unless INFINITUM_GEO_ENABLED is set. */
+export declare function infinitumGeoEnabled(env?: Record<string, string | undefined>): boolean;
 export declare function parseConjureMention(text: unknown): ConjureMention | null;
 export declare function hasConjureMention(text: unknown): boolean;
 export declare function formatForecast(prediction: Partial<LivePrediction> | null | undefined): string;
@@ -57,7 +61,7 @@ export interface ConjureClient {
   cancel(id: string, signal?: AbortSignal): Promise<{ cancelled: boolean }>;
   wait(id: string, options?: { onProgress?: (p: LivePrediction) => void; signal?: AbortSignal; timeoutMs?: number }): Promise<LivePrediction>;
   predict(question: string, options?: PredictOptions & { onProgress?: (p: LivePrediction) => void; signal?: AbortSignal; timeoutMs?: number }): Promise<LivePrediction>;
-  handleMention(text: string, options?: PredictOptions & { wait?: boolean; onProgress?: (p: LivePrediction) => void; signal?: AbortSignal }): Promise<{ prediction: LivePrediction | null; text: string } | null>;
+  handleMention(text: string, options?: PredictOptions & { wait?: boolean; clientIp?: string; onProgress?: (p: LivePrediction) => void; signal?: AbortSignal }): Promise<{ prediction: LivePrediction | null; text: string } | null>;
 }
 
 export declare function createConjure(options: { url: string; key: string; fetch?: typeof fetch; timeoutMs?: number; pollMs?: number }): ConjureClient;
