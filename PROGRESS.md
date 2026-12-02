@@ -208,6 +208,13 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - Tests: 377 passing, 0 failing (count unchanged: assertions were added to the existing crawler-safety test).
 - Offline sweep again: no open offline milestone item. The remaining open items in M5, M6 and M7 need live services, credentials, or AWS changes, as in earlier rounds.
 
+## Round 26 (2026-12-03)
+
+- **README test count corrected** (`README.md`, no code change)
+  - The "Run it" block still said `npm test` runs 155 tests (round 2's figure). It now says 377, the count `npm test` reports on this branch. This is the only stale count in the repo outside `PROGRESS.md`; the other `155` matches in `deploy/aws/deploy.mjs` are byte offsets in a tar header, not test counts.
+  - Offline milestone sweep: the open M5, M6 and M7 items still need live services, so none was attempted.
+  - Tests: 377 passing, 0 failing (unchanged).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
