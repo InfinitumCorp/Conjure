@@ -111,6 +111,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - No bugs found; no source changed.
   - Tests: 283 passing, 0 failing (was 275).
 
+## Round 14 (2026-12-03)
+
+- **Direct tests for the billing-hub plan lookup** (`test/plans.test.js`, no source change)
+  - `src/plans.js` decides which plan unlocks paid features and how long a answer is cached. `accounts.test.js` covered only the happy path, the offline fallback and the no-token case.
+  - 14 new tests cover: the default hub and trailing-slash trimming; the bearer token and JSON accept header; a fresh answer served from cache inside the TTL; `forget()` forcing a new ask; a 401 downgrading to Free with `signin`; a 5xx keeping the last paid plan as `unavailable`; a 5xx with no earlier answer falling back to Free and remembered for a minute; a network error never thrown; a non-JSON 200 treated as no paid products; the subscribe and manage links with an encoded return URL; the best paid plan winning, with past-due and bundled counting; `planTable` clamping and bad values; and the shared plan constants not being mutated.
+  - No bugs found; no source changed.
+  - Tests: 297 passing, 0 failing (was 283).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
