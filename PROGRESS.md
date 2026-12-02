@@ -15,8 +15,12 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - `clientIp` was accepted by `handleMention`, `start` and `predict` at runtime but missing from the types. Now typed on `PredictOptions` and `handleMention`.
   - New test fails if any runtime export is undeclared, if a client method is missing from `ConjureClient`, or if `clientIp` loses its type.
   - Tests: 154 passing (3 new).
+- **Offline eval harness guarded by a test** (`test/eval-harness.test.js`)
+  - `npm run eval -- --mock` run on 2026-12-03: 5/5 passed, 0 repairs (mock provider, no cost). Output went to a temp dir, not the repo.
+  - The new test runs the mock eval into a temp directory and fails if any intent in `eval/intents.json` stops passing, if the report or `eval-results.json` is missing or malformed, or if a mock run reports a cost.
+  - Tests: 155 passing (1 new).
 
 ## Next candidates
 
-- Run the offline eval (`npm run eval -- --mock`) and record its output here.
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
+- M5 markdown case: the live re-run is still needed; it cannot be checked offline.
