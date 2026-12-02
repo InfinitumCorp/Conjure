@@ -20,7 +20,16 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - The new test runs the mock eval into a temp directory and fails if any intent in `eval/intents.json` stops passing, if the report or `eval-results.json` is missing or malformed, or if a mock run reports a cost.
   - Tests: 155 passing (1 new).
 
+## Round 2 (2026-12-03)
+
+- **README accuracy** (`README.md`)
+  - The test count said "44 tests"; `npm test` now runs 155, so the line says 155.
+  - The CLI flags line now lists `--geo` and `--no-geo`, which `src/cli.js` already accepts and the `--help` text already documents.
+  - No code changed. Tests: 155 passing, 0 failing (run before and after the edit).
+- Offline sweep: no TODO or FIXME in `src/`, `client/`, `public/` or `eval/`. The only TODOs are the two build-tool notes in `android/`. No other offline milestone item is open.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
 - M5 markdown case: the live re-run is still needed; it cannot be checked offline.
+- M7 backups and alarms: needs an AWS stack change and a live check, so it was not attempted unattended.

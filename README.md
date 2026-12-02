@@ -40,7 +40,7 @@ Runs can be cancelled with Ctrl+C in the CLI or the **Stop** button in the UI; t
 
 ```bash
 npm install
-npm test                                          # 44 tests, offline
+npm test                                          # 155 tests, offline
 node src/cli.js "a habit tracker"                 # build something new
 node src/cli.js refine conjured/<folder> "add dark mode"   # change it
 node src/cli.js zip conjured/<folder>                      # package it as a .zip
@@ -50,7 +50,7 @@ npm start                                         # web UI at http://localhost:4
 
 With no `ANTHROPIC_API_KEY` set, Conjure uses the **mock provider**: a scripted stand-in that returns responses in the same shape as the real API, so the whole pipeline runs offline. For live Claude, put the key in `.env` (git-ignored; see `.env.example`), or run `set-key.ps1` to enter it without it showing on screen.
 
-CLI flags: `--mock`, `--model <id>`, `--out <dir>`, `--flaw` (mock only: injects a bug to show the repair loop), `-q`.
+CLI flags: `--mock`, `--model <id>`, `--out <dir>`, `--flaw` (mock only: injects a bug to show the repair loop), `-q`, `--geo` / `--no-geo` (turn geo routing on or off and save the choice; off by default).
 
 Environment variables: `CONJURE_MODEL`, `CONJURE_OUT` (default `./conjured`), `CONJURE_FALLBACKS`, `CONJURE_TIMEOUT_MS` (per API request), `CONJURE_MAX_RETRIES` (default 3; retries rate limits, overloads and connection errors), `CONJURE_MOCK=1`, `CONJURE_MOCK_DELAY` (ms per mock turn, for testing Stop), `PORT`, `PREVIEW_PORT`.
 
