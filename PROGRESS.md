@@ -28,6 +28,13 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - No code changed. Tests: 155 passing, 0 failing (run before and after the edit).
 - Offline sweep: no TODO or FIXME in `src/`, `client/`, `public/` or `eval/`. The only TODOs are the two build-tool notes in `android/`. No other offline milestone item is open.
 
+## Round 3 (2026-12-03)
+
+- **Tests for model-server resilience and secret redaction** (`test/resilience.test.js`, no source change)
+  - `src/resilience.js` had no direct tests, although it guards what leaves for open-weight servers (credential redaction) and controls retries, failover and circuit breaking.
+  - 11 new tests cover: Retry-After parsing (seconds and HTTP dates), backoff with jitter and the cap, the circuit breaker's closed/open/half-open cycle, redaction of each credential kind and its non-mutating message variant, failover to the next server, returning the last error response, no retry on 400, Retry-After honoured before a retry, and the cooling-down error.
+  - Tests: 166 passing, 0 failing (was 155).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
