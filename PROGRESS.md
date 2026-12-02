@@ -151,6 +151,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - No bugs found in the SDK; no source changed.
   - Tests: 360 passing, 0 failing (was 323).
 
+## Round 19 (2026-12-03)
+
+- **Direct tests for the geo address and host helpers** (`test/geo-ip.test.js`, no source change)
+  - `src/geo.js` turns client addresses and prose into the lookup keys for the policy annotation. The geo tests reached these helpers only through `annotate` and the server.
+  - 13 new tests cover: `ipv4ToInt` bounds and malformed quads; `parseIpv6` compressed, full and embedded-IPv4 forms, zone identifiers, and refusal of a second `::`, wrong group counts and bad hex; `normalizeIp` for bare and bracketed literals, IPv4-mapped IPv6, host:port, empty, oversized and non-string input; `chooseClientIp` preferring a valid explicit address, then the socket, then null; and `domainsIn` lower-casing, deduplicating, stripping the trailing dot, ignoring non-strings and stopping at 32 hosts.
+  - No bugs found; no source changed. Note: `ipv4ToInt` accepts leading zeros (`01.2.3.4` is read as `1.2.3.4`); the tests do not pin that either way.
+  - Tests: 373 passing, 0 failing (was 360).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
