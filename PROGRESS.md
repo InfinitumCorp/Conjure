@@ -199,6 +199,15 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - Public addresses are unchanged (`8.8.8.8`, `2a02:6b8::2:242`, `2a00:1450:4001::200e`, and `::ffff:8.8.8.8`). The socket guard uses the same function, so it gets the same rule.
   - Tests: 377 passing, 0 failing (count unchanged: assertions were added to the existing crawler-safety test).
 
+## Round 25 (2026-12-03)
+
+- **Crawler: public IPv4 in 192.0.0.0/16 was refused** (`src/search/crawl.js` `blockedAddress`, tests in `test/search.test.js`)
+  - The rule for the IETF/TEST-NET ranges was `192.0.x.x`, which blocked the whole /16. That range includes public hosting (for example 192.0.64.0/18), so pages on those addresses could not be fetched.
+  - It now blocks only 192.0.0.0/24 and 192.0.2.0/24 (RFC 5737 TEST-NET-1). The rest of the /16 is allowed. The socket guard shares this function, so it gets the same rule.
+  - New assertions: 192.0.0.8 and 192.0.2.1 blocked; 192.0.1.1, 192.0.43.10 and 192.0.66.5 allowed.
+  - Tests: 377 passing, 0 failing (count unchanged: assertions were added to the existing crawler-safety test).
+- Offline sweep again: no open offline milestone item. The remaining open items in M5, M6 and M7 need live services, credentials, or AWS changes, as in earlier rounds.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

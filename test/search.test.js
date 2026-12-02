@@ -24,6 +24,9 @@ describe("crawler safety", () => {
     assert.equal(blockedAddress("::ffff:808:808"), false, "::ffff:8.8.8.8");
     // Documentation ranges (RFC 5737) are not public.
     for (const ip of ["198.51.100.5", "203.0.113.10"]) assert.equal(blockedAddress(ip), true, ip);
+    // 192.0.0.0/24 and 192.0.2.0/24 are reserved, but the rest of 192.0.0.0/16 is public (e.g. 192.0.64.0/18 hosting).
+    for (const ip of ["192.0.0.8", "192.0.2.1"]) assert.equal(blockedAddress(ip), true, ip);
+    for (const ip of ["192.0.1.1", "192.0.66.5", "192.0.43.10"]) assert.equal(blockedAddress(ip), false, ip);
     // Only 2000::/3 is globally routed: site-local, unique-local, NAT64 and multicast IPv6 are refused.
     for (const ip of ["fec0::1", "fc00::1", "64:ff9b::808:808", "ff02::1"]) assert.equal(blockedAddress(ip), true, ip);
     assert.equal(blockedAddress("2a00:1450:4001::200e"), false, "a global unicast address");
