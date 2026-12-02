@@ -42,6 +42,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - 14 new tests cover: `cidConfig` env parsing and defaults; the PKCE S256 authorize URL and that the challenge matches the sealed verifier; the pending cookie's flags and TTL; the `next` open-redirect guard (absolute, protocol-relative, backslash); tampered, re-signed and expired pending cookies being refused; state mismatch and missing code (no issuer call); issuer cancel; the token request body; issuer refusal and unreachable issuer messages; oversized token and non-positive `expires_in` being dropped; and owner matching (cid, username, handle, email; empty list means nobody).
   - Tests: 180 passing, 0 failing (was 166).
 
+## Round 5 (2026-12-03)
+
+- **Direct tests for token accounting and cost estimates** (`test/pricing.test.js`, no source change)
+  - `src/pricing.js` sets the cost shown for every run, but only one assertion covered it.
+  - 7 new tests cover: the zeroed usage shape; `addUsage` summing and skipping missing, null or non-numeric fields, and returning the same total object; cache writes at 1.25x the input rate and cache reads at the read rate; zero usage costing zero and output priced separately from input; unknown models (including open-weight names) returning `null` rather than a guess; and rounding to four decimal places.
+  - No prices or code changed. The rates are first-party list prices as written in the file; they were not re-checked against current pricing.
+  - Tests: 187 passing, 0 failing (was 180).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
