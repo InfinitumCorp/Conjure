@@ -57,6 +57,13 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - 8 new tests cover: `hasCredentials` for an API key, auth token or profile; `liveModelConfigured` (mock is not live; credentials, the gateway or a forced provider are); `makeProvider` throwing `NoLiveModelError` when nothing is configured; the mock only when asked for; Claude defaults (model, fallbacks, 3 retries, SDK timeout) and overrides from env; bad `CONJURE_MAX_RETRIES` and `CONJURE_TIMEOUT_MS` raising errors rather than defaulting; the gateway-only open-weights path; and `CONJURE_PROVIDER=open-weights` overriding credentials.
   - Tests: 195 passing, 0 failing (was 187).
 
+## Round 7 (2026-12-03)
+
+- **Direct tests for the zip writer** (`test/zip.test.js`, no source change)
+  - `src/zip.js` builds every deliverable download, but only one end-to-end test in `conjure.test.js` checked it.
+  - 6 new tests cover: a round trip of several entries (central directory walk, local header agreement, inflate and CRC check per entry); deflate chosen for repetitive text and store for a one-byte file; backslash paths written with forward slashes; non-ASCII names with the UTF-8 flag; the DOS timestamp packing at 2-second resolution; and an empty archive being just the end record.
+  - Tests: 201 passing, 0 failing (was 195).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
