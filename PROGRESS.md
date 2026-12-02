@@ -79,6 +79,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - **Bug fixed:** a ref such as `<img src="..hidden.png">` (a file whose name starts with two dots) was reported as "outside the deliverable" because the check was a bare `startsWith("..")`. It now matches only `..` itself or `../` prefixes. Real escapes (`../secret.png`) are still refused.
   - Tests: 224 passing, 0 failing (was 211).
 
+## Round 10 (2026-12-03)
+
+- **Direct tests for the access store and plan table** (`test/access.test.js`, no source change)
+  - `src/access.js` decides who may use the server and holds product keys, but accounts.test.js only reached it through HTTP.
+  - 30 new tests cover: `safeEqual`; owner token on and off, and `signInByCid` for a listed owner versus anyone else; one account per cid, display-name fallbacks, no account without a cid, revoked accounts refused, and `listUsers` never exposing the cid; signed sessions (round trip, tampered, malformed and expired cookies, another owner token, revoked accounts); the sealed Cumulus ID token (bound to its account, expiry, flipped or truncated bytes, another owner token); per-account space folders; monthly build counts persisting and resetting in a new month; product keys (stored only as a hash, prefix checks, slug rules, one active key per slug, daily-limit clamping, rotation, revocation, reissue after revoke); and `planTable` concurrency clamping and fallbacks.
+  - No bugs found; no source changed.
+  - Tests: 254 passing, 0 failing (was 224).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
