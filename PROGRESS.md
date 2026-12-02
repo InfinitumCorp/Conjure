@@ -119,6 +119,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - No bugs found; no source changed.
   - Tests: 297 passing, 0 failing (was 283).
 
+## Round 15 (2026-12-03)
+
+- **Direct tests for the offline prediction mock** (`test/predict-mock.test.js`, no source change)
+  - `src/predict/mock.js` stands in for Claude in prediction runs, but only the mode switch was tested directly, so nothing checked the shapes the pipeline relies on.
+  - 8 new tests cover: the background brief as prose quoting the question; the world map's unique entity ids and relations that name real entities; the persona count, continuous numbering from "Already created", stance, influence and entity id ranges; determinism; the simulation round giving one action per `AGENT` id with known action kinds, targets only among real posts, and no like or reply when there are no posts; the fallback answers; and the report fetch returning a complete report with `end_turn`.
+  - No bugs found; no source changed.
+  - Tests: 305 passing, 0 failing (was 297).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
