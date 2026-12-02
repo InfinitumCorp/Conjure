@@ -127,6 +127,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - No bugs found; no source changed.
   - Tests: 305 passing, 0 failing (was 297).
 
+## Round 16 (2026-12-03)
+
+- **Direct tests for the search service wiring** (`test/search-service.test.js`, no source change)
+  - `src/search/index.js` decides which engine answers (Yandex first, VEIL as fallback), the on/off switch, and the answer cache, but was only exercised through `search.test.js`'s happy paths.
+  - 7 new tests cover: Yandex answering without touching VEIL; an aborted Yandex call not falling back to VEIL; VEIL alone; the `CONJURE_SEARCH=off` switch winning over any configured engine and the VM-auth folder rule; a fresh question cached apart from the normal one; the brief carrying the sources; and the cache holding 200 answers and dropping the oldest first.
+  - No bugs found; no source changed.
+  - Tests: 312 passing, 0 failing (was 305).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
