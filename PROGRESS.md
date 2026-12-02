@@ -35,6 +35,13 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - 11 new tests cover: Retry-After parsing (seconds and HTTP dates), backoff with jitter and the cap, the circuit breaker's closed/open/half-open cycle, redaction of each credential kind and its non-mutating message variant, failover to the next server, returning the last error response, no retry on 400, Retry-After honoured before a retry, and the cooling-down error.
   - Tests: 166 passing, 0 failing (was 155).
 
+## Round 4 (2026-12-03)
+
+- **Direct tests for Cumulus ID sign-in** (`test/cid.test.js`, no source change)
+  - `src/cid.js` decides who gets in, but was only exercised through HTTP in the server tests.
+  - 14 new tests cover: `cidConfig` env parsing and defaults; the PKCE S256 authorize URL and that the challenge matches the sealed verifier; the pending cookie's flags and TTL; the `next` open-redirect guard (absolute, protocol-relative, backslash); tampered, re-signed and expired pending cookies being refused; state mismatch and missing code (no issuer call); issuer cancel; the token request body; issuer refusal and unreachable issuer messages; oversized token and non-positive `expires_in` being dropped; and owner matching (cid, username, handle, email; empty list means nobody).
+  - Tests: 180 passing, 0 failing (was 166).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
