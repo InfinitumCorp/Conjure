@@ -71,6 +71,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - 10 new tests cover: `init` creating the root; nested relative paths staying inside; refusal of empty, non-string, rooted, drive-letter, `..` (both separators) and root-only paths; a UTF-8 write/read round trip with backslash normalisation; refusal of non-string contents without writing anything; the 512 KiB per-file limit at the exact boundary (counted in UTF-8 bytes); the 60-file limit for new files while overwrites still succeed; sorted recursive `list` and a missing root listing as empty; and `WorkspaceError` being an `Error` subclass.
   - Tests: 211 passing, 0 failing (was 201).
 
+## Round 9 (2026-12-03)
+
+- **Direct tests for the deliverable verifier** (`test/verify.test.js`), plus one bug fix in `src/verify.js`
+  - `src/verify.js` gates every deliverable and feeds its failure text back to the model, but only a few cases were covered through `conjure.test.js`.
+  - 13 new tests cover: an empty workspace; a clean deliverable passing with no scratch files left behind; each HTML failure message; unbalanced script tags; query and hash stripping, percent-decoded names, `{{`/`${` placeholders, `mailto:` and `data:` refs; refs climbing out of the deliverable; directory refs needing `index.html`; inline scripts (`application/json` skipped, module scripts checked as `.mjs`, broken classic scripts caught); CSS braces inside strings and comments; invalid JSON; `package.json` bin maps naming only the missing target; and `formatFailures`.
+  - **Bug fixed:** a ref such as `<img src="..hidden.png">` (a file whose name starts with two dots) was reported as "outside the deliverable" because the check was a bare `startsWith("..")`. It now matches only `..` itself or `../` prefixes. Real escapes (`../secret.png`) are still refused.
+  - Tests: 224 passing, 0 failing (was 211).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

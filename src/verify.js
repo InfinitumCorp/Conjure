@@ -77,7 +77,7 @@ function missingRefs(fromFile, refs, files) {
     } catch {}
     if (!clean) continue;
     const target = path.posix.normalize(clean.startsWith("/") ? clean.slice(1) : path.posix.join(baseDir, clean));
-    if (target.startsWith("..")) {
+    if (target === ".." || target.startsWith("../")) {
       missing.push(`${ref} (outside the deliverable)`);
       continue;
     }
