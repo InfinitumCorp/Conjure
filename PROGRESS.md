@@ -191,6 +191,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - Tests: 377 passing, 0 failing (was 375). Two new tests: a page of unclosed tags is read within 3 s with its text kept, and an unclosed nav or comment keeps the text after it while a closed comment is removed.
 - Not in this repo, so not checked: the brief's Amplitude and CSP requirements. There is no Amplitude code in `src/`, `client/`, `public/` or `android/`, and the only CSP header is `frame-ancestors 'none'` in `src/server.js`. Nothing was added.
 
+## Round 24 (2026-12-03)
+
+- **Security hardening: the page crawler's IPv6 check was a prefix list** (`src/search/crawl.js` `blockedAddress`, tests in `test/search.test.js`)
+  - The IPv6 rule refused a fixed list of prefixes, so deprecated site-local `fec0::/10` was let through (it starts with `fec`, which the `fe8`/`fe9`/`fea`/`feb` list missed). IPv4 documentation ranges `198.51.100.0/24` and `203.0.113.0/24` were also accepted.
+  - IPv6 is now an allowlist: only `2000::/3` (the globally routed unicast space) is fetched. Mapped and 6to4 forms are still judged by the IPv4 address they carry before that check. IPv4 now also refuses RFC 5737 documentation ranges.
+  - Public addresses are unchanged (`8.8.8.8`, `2a02:6b8::2:242`, `2a00:1450:4001::200e`, and `::ffff:8.8.8.8`). The socket guard uses the same function, so it gets the same rule.
+  - Tests: 377 passing, 0 failing (count unchanged: assertions were added to the existing crawler-safety test).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

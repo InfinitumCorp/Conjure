@@ -18,13 +18,14 @@ const UA = "ConjureBot/1.0 (+https://conjure.infinitumcorporation.ai; Infinitum 
 /** True for addresses that must never be fetched: private, loopback, link-local, metadata, multicast, reserved. */
 export function blockedAddress(ip) {
   if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
+    const [a, b, c] = ip.split(".").map(Number);
     return a === 0 || a === 10 || a === 127 || a >= 224 ||
       (a === 100 && b >= 64 && b <= 127) || // carrier-grade NAT
       (a === 169 && b === 254) || // link-local, cloud metadata
       (a === 172 && b >= 16 && b <= 31) ||
       (a === 192 && b === 168) ||
-      (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
+      (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) ||
+      (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113); // documentation (RFC 5737)
   }
   if (net.isIPv6(ip)) {
     // The WHATWG URL parser rewrites an embedded IPv4 as hex (::ffff:127.0.0.1 becomes ::ffff:7f00:1), so
@@ -42,9 +43,10 @@ export function blockedAddress(ip) {
       const n = groups[1] * 65536 + groups[2];
       return blockedAddress([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join("."));
     }
-    // "::" and "::1", plus the deprecated IPv4-compatible and translated ::/96 forms: nothing public starts with "::".
-    return v.startsWith("::") || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe8") ||
-      v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") || v.startsWith("ff") || v.startsWith("64:ff9b");
+    // Only 2000::/3 is globally routed unicast. Allow that and refuse everything else, so unique-local (fc00::/7),
+    // link-local, deprecated site-local (fec0::/10), multicast, "::" / "::1", and the NAT64 and ::/96 forms are all
+    // refused without a list to keep up to date.
+    return !/^[23]/.test(v);
   }
   return true;
 }
