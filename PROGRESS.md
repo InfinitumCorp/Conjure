@@ -103,6 +103,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - No bugs found; no source changed.
   - Tests: 275 passing, 0 failing (was 265).
 
+## Round 13 (2026-12-03)
+
+- **Direct tests for the CLI's argument handling, help, list and zip** (`test/cli.test.js`, no source change)
+  - `src/cli.js` had no direct tests beyond the `--geo`/`--no-geo` flag. The script is run as a child process with a temp `CONJURE_DATA`, so no model is called.
+  - 8 new tests cover: no arguments and a short `refine` or `zip` printing the usage with exit 1; `--help` exiting 0; `zip` refusing a folder without `conjure.json`; `zip --out` writing a valid zip under the folder name and reporting the file count; `list` saying so for an empty output folder; and `list` ordering deliverables newest first, with ✓/✗ marks, provider, cost, intent, and skipping folders without `conjure.json`.
+  - No bugs found; no source changed.
+  - Tests: 283 passing, 0 failing (was 275).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
