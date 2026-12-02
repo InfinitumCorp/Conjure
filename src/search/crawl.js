@@ -177,20 +177,76 @@ export function decodeEntities(s) {
   });
 }
 
+/**
+ * Every block from an opening tag of one of `names` to its closing tag, in document order, not nested: the first
+ * closing tag ends the block. An opening tag with no closing tag is not a block. The next closing tag for each name
+ * is remembered, so the scan stays linear even on a page full of unclosed tags (a regex per tag would be quadratic).
+ */
+function findBlocks(html, names) {
+  const openRe = new RegExp(`<(${names})\\b`, "gi");
+  const closes = new Map();
+  const blocks = [];
+  let m;
+  while ((m = openRe.exec(html))) {
+    const name = m[1].toLowerCase();
+    let c = closes.get(name);
+    if (!c) closes.set(name, (c = { re: new RegExp(`</${name}>`, "gi"), at: undefined }));
+    // A cached close at or after this opening tag is still the first one; a null means there is none after it.
+    if (c.at === undefined || (c.at && c.at.index < m.index)) {
+      c.re.lastIndex = m.index;
+      const f = c.re.exec(html);
+      c.at = f ? { index: f.index, end: f.index + f[0].length } : null;
+    }
+    if (!c.at) continue;
+    const gt = html.indexOf(">", m.index);
+    const innerStart = gt >= 0 && gt < c.at.index ? gt + 1 : m.index + m[0].length;
+    blocks.push({ start: m.index, innerStart, innerEnd: c.at.index, end: c.at.end });
+    openRe.lastIndex = c.at.end;
+  }
+  return blocks;
+}
+
+/** Removes every block of the given tag names (script, nav, ...), leaving a space where each was. */
+function stripBlocks(html, names) {
+  let out = "";
+  let last = 0;
+  for (const b of findBlocks(html, names)) {
+    out += html.slice(last, b.start) + " ";
+    last = b.end;
+  }
+  return out + html.slice(last);
+}
+
+/** Removes HTML comments. A comment that is never closed is left as it is, along with everything after it. */
+function stripComments(html) {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const s = html.indexOf("<!--", at);
+    const e = s < 0 ? -1 : html.indexOf("-->", s + 4);
+    if (e < 0) break;
+    out += html.slice(at, s) + " ";
+    at = e + 3;
+  }
+  return out + html.slice(at);
+}
+
 /** Readable text from HTML: the main article when there is one, without scripts, menus or footers. */
 export function extractText(html) {
-  const title = decodeEntities((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "").replace(/\s+/g, " ").trim());
-  let body = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|template|svg|iframe|form|button|select)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<(nav|header|footer|aside)\b[\s\S]*?<\/\1>/gi, " ");
-  const main = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/i.exec(body)?.[2];
-  if (main && main.replace(/<[^>]+>/g, "").trim().length > 400) body = main;
+  const titleBlock = findBlocks(html, "title")[0];
+  const title = decodeEntities((titleBlock ? html.slice(titleBlock.innerStart, titleBlock.innerEnd) : "").replace(/\s+/g, " ").trim());
+  let body = stripBlocks(stripComments(html), "script|style|noscript|template|svg|iframe|form|button|select");
+  body = stripBlocks(body, "nav|header|footer|aside");
+  const mainBlock = findBlocks(body, "article|main")[0];
+  if (mainBlock) {
+    const main = body.slice(mainBlock.innerStart, mainBlock.innerEnd);
+    if (main.replace(/<[^<>]+>/g, "").trim().length > 400) body = main;
+  }
   const text = decodeEntities(
     body
-      .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/blockquote)\b[^>]*>/gi, "\n")
-      .replace(/<li\b[^>]*>/gi, "\n• ")
-      .replace(/<[^>]+>/g, " "),
+      .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/blockquote)\b[^<>]*>/gi, "\n")
+      .replace(/<li\b[^<>]*>/gi, "\n• ")
+      .replace(/<[^<>]+>/g, " "),
   )
     .replace(/[ \t\f\v\r]+/g, " ")
     .replace(/ *\n */g, "\n")

@@ -182,6 +182,15 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - Tests cover blocked embeddings (loopback, metadata, 10/8, the `2002:7f00::1` spelling that expands to 127.0.0.0) and public ones.
   - Tests: 375 passing, 0 failing (unchanged count: the assertions were added to the existing crawler-safety test).
 
+## Round 23 (2026-12-03)
+
+- **Security fix: the page text extractor could be stalled by a crafted page** (`src/search/crawl.js` `extractText`, tests in `test/search.test.js`)
+  - Conjure Search fetches pages the search returns and reads them with `extractText`, which used regexes such as `<(nav|…)\b[\s\S]*?</\1>` and `<br\b[^>]*>` that scan to the end of the page for every unclosed tag. Measured before the fix: 20k `<br` with no `>` took 5.5 s, 20k `<title` unclosed took 11 s, and 20k `<` with no `>` took 0.9 s. These grow quadratically with page size, and a page is capped at 2 MB, so a hostile page could tie up the server for a long time.
+  - The block removal is now a single pass (`findBlocks`, `stripBlocks`, `stripComments`) that remembers the next closing tag per name, and the tag patterns no longer run past a `<`. A tag with no closing tag is left as text, as the regex did.
+  - Output is unchanged for normal pages: a diff against the old extractor on seven sample pages (scripts, nav, articles, comments, lists, entities, unclosed `<p>`, nested nav) gave identical titles and text. After the fix the same hostile inputs take 1–8 ms.
+  - Tests: 377 passing, 0 failing (was 375). Two new tests: a page of unclosed tags is read within 3 s with its text kept, and an unclosed nav or comment keeps the text after it while a closed comment is removed.
+- Not in this repo, so not checked: the brief's Amplitude and CSP requirements. There is no Amplitude code in `src/`, `client/`, `public/` or `android/`, and the only CSP header is `frame-ancestors 'none'` in `src/server.js`. Nothing was added.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

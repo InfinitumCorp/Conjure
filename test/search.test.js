@@ -65,6 +65,31 @@ describe("page text", () => {
     assert.match(text, /held the rate at 16 %/);
     assert.doesNotMatch(text, /alert|Home \| News|© 2026/);
   });
+
+  test("a page full of unclosed tags is read in linear time and keeps its text", () => {
+    // Each of these used to cost a scan to the end of the page; 2 MB of them took minutes.
+    const hostile = [
+      "<br".repeat(150000),
+      "<".repeat(150000),
+      "<title".repeat(30000),
+      "<nav>Menu".repeat(20000),
+      "<script>x".repeat(20000),
+      "<p>Kept after the markup</p>",
+    ].join("");
+    const started = Date.now();
+    const { text } = extractText(hostile);
+    assert.ok(Date.now() - started < 3000, `took ${Date.now() - started} ms`);
+    assert.match(text, /Kept after the markup/);
+  });
+
+  test("an unclosed nav or comment keeps the text after it; a closed one is removed", () => {
+    const { text } = extractText("<nav>Menu <p>Real text that follows the unclosed nav</p>");
+    assert.match(text, /Menu/);
+    assert.match(text, /Real text that follows/);
+    const closed = extractText("<!-- hidden --><p>Visible</p><!-- open comment <p>tail</p>");
+    assert.match(closed.text, /Visible/);
+    assert.doesNotMatch(closed.text, /hidden/);
+  });
 });
 
 describe("Yandex Search", () => {
