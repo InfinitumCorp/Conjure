@@ -95,6 +95,14 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - No bugs found; no source changed.
   - Tests: 265 passing, 0 failing (was 254).
 
+## Round 12 (2026-12-03)
+
+- **Direct tests for the prediction feed view and model choice** (`test/predict-view.test.js`, no source change)
+  - `publicView` in `src/predict/service.js` decides what products and the dashboard see, but was only reached through HTTP.
+  - 10 new tests cover: the summary view hiding personas, entities, feed and summary; the report's internal `steps` stripped while the rest is kept; `full` exposing personas and entities but never persona memory, and trimming the feed to the last 60 entries; `full` on a record with no simulation; geo included only when stored; the sim's round and agent counts winning over the record's fallbacks; `modelSetup` refusing with no model configured; open-weights URL taking precedence over the Anthropic key; the predict model override, then `CONJURE_MODEL`, then the default; and the mock only when asked for.
+  - No bugs found; no source changed.
+  - Tests: 275 passing, 0 failing (was 265).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
