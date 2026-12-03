@@ -828,3 +828,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 
 - No code changed this round. The next unblocked work starts after one of the decisions above is answered.
 - Tests: 463 passing, 0 failing (unchanged).
+
+## Round 90 (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the branch: 463 passing, 0 failing, no hang.
+- **Cognito (brief top priority):** re-checked. `grep -i cognito` outside `node_modules` hits only `PROGRESS.md`, `test/cognito-removed.test.js`, `test/no-committed-secrets.test.js` (its scan list) and the `cognito` provider drop check in `test/cid.test.js`. No sign-in path, setting or dependency remains.
+- **AdMob IDs (round 80):** still a decision for William. Section 3 of the store rules says to keep Google test unit IDs until production IDs are supplied, but this repo's publisher ID may already be the production one. Not swapped; ads stay off.
+- **Not changed, and why:** the open items are the same as round 89 (items 1 to 9). Each needs William's decision or access outside this repo, so this round adds only this log entry.
+- Tests: 463 passing, 0 failing (unchanged).
