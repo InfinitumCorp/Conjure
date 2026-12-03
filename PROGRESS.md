@@ -836,3 +836,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **AdMob IDs (round 80):** still a decision for William. Section 3 of the store rules says to keep Google test unit IDs until production IDs are supplied, but this repo's publisher ID may already be the production one. Not swapped; ads stay off.
 - **Not changed, and why:** the open items are the same as round 89 (items 1 to 9). Each needs William's decision or access outside this repo, so this round adds only this log entry.
 - Tests: 463 passing, 0 failing (unchanged).
+
+## Round 91 (2026-12-03): cleartext guard for the Android release server URL
+
+- **Why this item:** store rules section 3 and `docs/play-data-safety.md` open item 1 say a store build must reach an `https://` server, and `android/AndroidManifest.xml` allows cleartext. Nothing stopped a build from being pointed at a plain `http://` host. The host itself is still William's decision, so the check only refuses the wrong scheme.
+- **Change:** `android/build.sh` now runs a guard before the SDK lookup. A `CONJURE_URL` that starts with `http://` is refused unless it is `localhost`, `127.0.0.1`, or a `10.` or `192.168.` address, or `CONJURE_ALLOW_CLEARTEXT=1` is set. `https://` URLs pass. The existing scheme and character checks are unchanged.
+- **Tests:** `test/android-build-guard.test.js` (5 tests) runs only the guard. The SDK path is set to a folder that does not exist, so the script stops before any dependency fetch or APK build.
+- **Not changed:** `usesCleartextTraffic="true"` in the manifest and the committed `localhost` default in `config.xml`. Both wait on William's release host decision (open item 1). Docs updated: `docs/play-data-safety.md` item 1 and the README test count (468).
+- **Still open (round 89 list):** items 1 (release host and manifest cleartext), 2 (store consent gate), 3 (AdMob IDs), 4 (retention), 5 (native Delete account and Settings/About), 6 (App Bundle and signing), 7 (`ACCESS_NETWORK_STATE`), 8 (Cumulus ID provider hint), 9 (eight locales).
+- Tests: 468 passing, 0 failing (was 463; 5 new).

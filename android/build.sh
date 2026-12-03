@@ -6,6 +6,21 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Store builds must reach the server over https (docs/play-data-safety.md, open item 1).
+# Plain http is allowed only for localhost or a private LAN address, or when CONJURE_ALLOW_CLEARTEXT=1 is set.
+if [ -n "${CONJURE_URL:-}" ]; then
+  case "$CONJURE_URL" in
+    https://*) ;;
+    http://localhost*|http://127.0.0.1*|http://10.*|http://192.168.*) ;;
+    http://*)
+      if [ -z "${CONJURE_ALLOW_CLEARTEXT:-}" ]; then
+        echo "CONJURE_URL is plain http://. Use an https:// server for store builds,"
+        echo "or set CONJURE_ALLOW_CLEARTEXT=1 for a test server you control."
+        exit 1
+      fi;;
+  esac
+fi
+
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$LOCALAPPDATA/Android/Sdk}}"
 SDK="${SDK//\\//}"
 BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"

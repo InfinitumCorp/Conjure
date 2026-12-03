@@ -6,7 +6,7 @@ This describes what the code in this repository collects, shares and deletes, so
 
 - `android/src/com/conjure/app/MainActivity.java` is a full-screen WebView around the Conjure web app. The app itself has no native sign-in, no native forms and no local database.
 - The web app (sign-in, prompts, deliverables) runs on the Conjure server. Everything in the "Account and server data" section is held by that server, not on the phone.
-- Release builds point the WebView at the server in `android/res/values/config.xml` (`server_url`). The committed value is the local development address (`http://localhost:4317/`). **Before submission, set the release server to an `https://` host and state that host in the Console.** `AndroidManifest.xml` sets `usesCleartextTraffic="true"` for development; it should be removed or limited to debug builds before release, so that data is encrypted in transit.
+- Release builds point the WebView at the server in `android/res/values/config.xml` (`server_url`). The committed value is the local development address (`http://localhost:4317/`). **Before submission, set the release server to an `https://` host and state that host in the Console.** `android/build.sh` refuses a plain `http://` `CONJURE_URL` unless it is localhost or a private LAN address, or `CONJURE_ALLOW_CLEARTEXT=1` is set (`test/android-build-guard.test.js`). `AndroidManifest.xml` sets `usesCleartextTraffic="true"` for development; it should be removed or limited to debug builds before release, so that data is encrypted in transit.
 
 ## Permissions
 
