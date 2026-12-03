@@ -734,3 +734,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path. The wider check also found no Amazon sign-in wording in docs, README or UI text; the only "AWS" sign-in lines are the AWS CLI `aws login` hints in `deploy/aws/deploy.mjs` and `README.md`, which are deploy tooling, not app sign-in. `test/cognito-removed.test.js` guards the rest.
 - **Not changed, and why:** the open items are the same as round 78. Each needs a decision from William or access outside this repo (listed in rounds 73 and 77). No item could be built and verified offline, so this round adds only this log entry.
 - Tests: 458 passing, 0 failing (unchanged).
+
+## Round 80 (2026-12-03): sweep against STORE-LAUNCH-RULES.md section 3; decision flagged, no code changed
+
+- **Baseline:** `npm test` on the committed tree (`e54cfcc`, branch `feat/conjure-build-2026-12-03`): 458 passing, 0 failing, no hang.
+- **Finding (needs William's decision, not changed):** section 3 of `STORE-LAUNCH-RULES.md` says to keep Google TEST ad unit IDs until production IDs are supplied. `android/AndroidManifest.xml` (the AdMob application ID meta-data) and `android/src/com/conjure/app/AdsConfig.java` (`APP_ID`, `RELEASE_BANNER`) hold a real-looking publisher ID (`ca-app-pub-7308175971826620`). Only `TEST_BANNER` is a Google test unit. Ads are off (`ADS_ENABLED = false`), so nothing is served today. It is unclear whether these IDs were supplied as this app's production IDs or were copied in. The rules make AdMob IDs William's to supply, so the builder did not swap them for the test ID. Before ads are enabled, confirm the IDs and the test-ID rule for any build that serves ads.
+- **Other section 3 and 4 items re-checked:** no iOS target in this repo, so the `PrivacyInfo.xcprivacy`, ATT and `NS...UsageDescription` items do not apply here. The Android App Bundle item is still blocked on the Gradle or bundletool decision. The UMP consent item applies only once ads are enabled.
+- **Not changed, and why:** every other open item still needs a decision from William or access outside this repo (see round 73). No unblocked item could be built and verified offline, so this round adds only this log entry.
+- Tests: 458 passing, 0 failing (unchanged).
