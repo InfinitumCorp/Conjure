@@ -1548,3 +1548,14 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Confirmed before the fix:** the new test file failed to load with the helper missing; the old constructor and timeout expressions produce NaN and zero as described above.
 - **Not changed:** other env numbers (`PORT`, `CONJURE_MOCK_DELAY`, `CONJURE_MAX_JOBS`) already fall back or fail loudly. The `Math.max(1, concurrency)` path with a fractional explicit argument is left as it was.
 - Tests: 494 passing, 0 failing (was 491; 3 new). README test line updated to 494.
+
+## Round 13 overnight build (2026-12-03): fix: one bad server-sent frame ended the run or prediction display
+
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The round 89 open items are unchanged and still need William's decisions or work in another repo.
+- **Bug** (`public/index.html` `run`, `public/dashboard.html` answer stream and prediction feed): each server-sent frame was parsed with a bare `JSON.parse`. A frame that was not JSON threw out of the read loop, so the rest of the run's or answer's events were never shown. The run itself went on server-side, so the page showed a raw SyntaxError and stopped following it.
+- **Fix:** each parse is guarded. A bad frame is skipped (`continue` in the two read loops, `return` in the prediction feed's handler); the next frame or update still draws. No markup, style or layout changed.
+- **Tests** (`test/stream-frames.test.js`, new, 4 tests): the three guarded parses are present and the bare forms are gone; every inline script on both pages compiles (`vm.Script`), so a syntax slip in page code fails the suite.
+- **Not changed:** the server always writes valid JSON in these frames, so this guards against a truncated or corrupt frame, not a known live fault.
+- **Still open (round 89 list):** items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus. Android `usesCleartextTraffic="true"` and `allowBackup` stay as documented.
+- README test line updated to 498.
+- Tests: 498 passing, 0 failing (was 494; 4 new).

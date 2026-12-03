@@ -357,7 +357,7 @@ $("searchForm").addEventListener("submit", async (e) => {
         buf = buf.slice(i + 2);
         const line = chunk.split("\n").find((l) => l.startsWith("data: "));
         if (!line) continue;
-        const ev = JSON.parse(line.slice(6));
+        let ev; try { ev = JSON.parse(line.slice(6)); } catch { continue; } // skip one bad frame, keep the answer stream
         if (ev.type === "status") st.step = ev.step;
         else if (ev.type === "queries") st.queries = ev.queries;
         else if (ev.type === "sources") st.sources = ev.sources;
@@ -392,7 +392,7 @@ $("tryForm").addEventListener("submit", async (e) => {
     stream?.close();
     stream = new EventSource(`/v1/predictions/${encodeURIComponent(started.id)}/events`);
     stream.onmessage = (ev) => {
-      const v = JSON.parse(ev.data);
+      let v; try { v = JSON.parse(ev.data); } catch { return; } // skip one bad frame; the next update redraws
       $("tryOut").innerHTML = forecastHtml(v);
       if (["done", "failed", "cancelled"].includes(v.status)) { stream.close(); $("run").disabled = false; refresh(); }
     };

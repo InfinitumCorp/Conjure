@@ -313,7 +313,7 @@ async function run(url, body) {
       let i; while ((i = buf.indexOf("\n\n")) >= 0) {
         const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
         if (!chunk.startsWith("data: ")) continue;
-        const e = JSON.parse(chunk.slice(6));
+        let e; try { e = JSON.parse(chunk.slice(6)); } catch { continue; } // one bad frame must not end the run's display
         if (e.type === "start") line(`provider=${e.provider} model=${e.model}`, "dim");
         else if (e.type === "geo") line(`geo route ${e.route}`, "dim");
         else if (e.type === "phase") line(`${e.phase[0].toUpperCase()}${e.phase.slice(1)}${e.attempt ? " #" + e.attempt : ""}`, "phase");
