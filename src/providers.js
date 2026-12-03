@@ -247,7 +247,7 @@ export class OpenWeightsProvider {
       signal: boundedSignal(this.timeoutMs, signal),
     });
     if (!res.ok) throw await openWeightsFailure(res);
-    const out = await res.json();
+    const out = await res.json().catch(() => null);
     if (out === null || typeof out !== "object") throw new Error("The model server answered with no completion.");
     const msg = out.choices?.[0]?.message ?? {};
     // Some servers inline the model's thinking; the engine only wants the answer.

@@ -96,6 +96,16 @@ test("a null JSON answer from the model server is refused with a clear error, no
   );
 });
 
+test("a 200 answer that is not JSON (a gateway page, a cut-off body) gets the same plain error, not a raw SyntaxError", async () => {
+  const html = async () => new Response("<html><body>Service busy</body></html>", { status: 200, headers: { "content-type": "text/html" } });
+  const cfg = { baseUrl: "http://m/v1", model: "m", apiKey: "", fetchImpl: html };
+  await assert.rejects(openaiComplete(cfg)("s", "u"), /no completion/);
+  await assert.rejects(
+    openaiAsAnthropicFetch(cfg)("x", { body: JSON.stringify({ system: "s", messages: [{ role: "user", content: "go" }] }) }),
+    /no completion/,
+  );
+});
+
 test("thinking adds its own budget on top of each call's answer budget", async () => {
   const { withThinking } = await import("../src/predict/openai.js");
   assert.equal(withThinking(600, true, 4096), 4696);

@@ -1499,3 +1499,17 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Still open (round 89 list):** items 1 to 9 are unchanged.
 - README test line updated to 486.
 - Tests: 486 passing, 0 failing (was 485; 1 new).
+
+## Round 7 overnight build (2026-12-03): fix: a non-JSON 200 from the model server gave a raw SyntaxError
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (`8c07934`): 486 passing, 0 failing, 60 suites, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The store items on the round 89 list still need William's decisions or work in another repo, so none was taken.
+- **Bug:** three model-server call sites read a 200 response with a bare `res.json()`: `openaiComplete` and `openaiAsAnthropicFetch` (`src/predict/openai.js`) and `OpenWeightsProvider.turn` (`src/providers.js`). A gateway page or a cut-off body with status 200 threw `SyntaxError: Unexpected token '<' ... is not valid JSON`, which reached the run's error message as-is. The same class as rounds 55, 62 and 63.
+- **Reproduced first:** two new tests failed with that SyntaxError on the old code.
+- **Fix:** each of the three reads is now `res.json().catch(() => null)`. The existing null check on the next line then gives the plain "The model server answered with no completion." message, the same one a `null` answer already gets. No other code changed.
+- **Tests:** `test/openai.test.js` (1 new: both openai entry points), `test/open-weights.test.js` (1 new: `OpenWeightsProvider.turn`).
+- **Swept, no change needed:** every outbound `fetch` in `src/` now has a time limit or a caller signal (rounds 4, 5 and 6); the `JSON.parse` calls on stored or request data sit inside try blocks or behind a null check (`readJson` refuses a bare `null`).
+- **Not changed:** the vendored `src/predict/vendor/` files are a copy of Nexus, so their `res.json()` calls belong in that repo.
+- **Still open (round 89 list):** unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus.
+- README test line updated to 488.
+- Tests: 488 passing, 0 failing (was 486; 2 new).

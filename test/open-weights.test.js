@@ -24,6 +24,12 @@ test("a null JSON answer from the model server is refused with a clear error, no
   await assert.rejects(p.turn({ system: "sys", messages: [{ role: "user", content: "hi" }] }), /no completion/);
 });
 
+test("a 200 answer that is not JSON gets the same plain error, not a raw SyntaxError", async () => {
+  const fetchImpl = async () => new Response("<html>Service busy</html>", { status: 200, headers: { "content-type": "text/html" } });
+  const p = new OpenWeightsProvider({ baseUrl: "http://m/v1", model: "qwen3:8b", fetchImpl });
+  await assert.rejects(p.turn({ system: "sys", messages: [{ role: "user", content: "hi" }] }), /no completion/);
+});
+
 test("a plain turn sends system + user with no auth header, and returns Anthropic-shaped text", async () => {
   const { seen, p } = make({}, () => ({ choices: [{ message: { content: "hello" } }], usage: { prompt_tokens: 4, completion_tokens: 1 } }));
   const out = await p.turn({ system: "sys", messages: [{ role: "user", content: "hi" }] });

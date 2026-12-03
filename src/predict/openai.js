@@ -74,7 +74,8 @@ export function openaiComplete(cfg) {
     for (let attempt = 0; ; attempt++) {
       const res = await chat(cfg, { max_tokens: opts?.maxTokens ?? 2000, messages, ...(attempt ? { temperature: 0.2 } : {}) }, opts?.signal);
       if (!res.ok) throw await failure(res);
-      const body = await res.json();
+      // A 200 that is not JSON (a gateway page, a cut-off body) reads as no completion, not a raw SyntaxError.
+      const body = await res.json().catch(() => null);
       if (body === null || typeof body !== "object") throw new Error("The model server answered with no completion.");
       const text = answer(body.choices?.[0]?.message?.content);
       if (!wantsJson || attempt >= JSON_RETRIES) return text;
@@ -116,7 +117,7 @@ export function openaiAsAnthropicFetch(cfg) {
     const tools = (req.tools ?? []).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
     const res = await chat(cfg, { max_tokens: req.max_tokens, messages, ...(tools.length ? { tools } : {}) }, init?.signal);
     if (!res.ok) throw await failure(res);
-    const out = await res.json();
+    const out = await res.json().catch(() => null);
     if (out === null || typeof out !== "object") throw new Error("The model server answered with no completion.");
     const msg = out.choices?.[0]?.message ?? {};
     const content = [];
