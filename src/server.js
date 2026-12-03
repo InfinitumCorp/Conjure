@@ -246,13 +246,15 @@ async function handleLogin(req, res, url) {
   if (req.method !== "GET") return res.writeHead(405, { allow: "GET" }).end();
   if (url.pathname === "/auth/cid/start") {
     const create = url.searchParams.get("create") === "1" || url.searchParams.get("prompt") === "create";
-    const go = startSignIn({ ...CID, redirectUri: redirectUri(req), secret: access.secret, create, secure });
+    // `next` is a same-site path (startSignIn refuses anything else) to return to after sign-in.
+    const go = startSignIn({ ...CID, redirectUri: redirectUri(req), secret: access.secret, create, secure, next: url.searchParams.get("next") || "/" });
     return res.writeHead(302, { location: go.location, "set-cookie": go.cookie }).end();
   }
-  let who, token, profile;
+  let who, token, profile, next = "/";
   try {
     const signedIn = await finishSignIn({ ...CID, redirectUri: redirectUri(req), secret: access.secret, query: url.searchParams, cookies: cookies(req) });
     profile = signedIn.profile;
+    next = signedIn.next || "/";
     // Any Cumulus ID may sign in: CID_OWNERS as the owner, everyone else with their own account.
     who = await access.signInByCid(signedIn.profile, CID.owners);
     if (!who) {
@@ -267,7 +269,7 @@ async function handleLogin(req, res, url) {
   const s = secure ? "; Secure" : "";
   // Lax, not Strict: the browser arrives here from the Cumulus ID redirect.
   res.writeHead(303, {
-    location: "/",
+    location: next,
     "set-cookie": [
       `${COOKIE}=${access.sessionFor(who)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${s}`,
       `${WHO_COOKIE}=${whoCookie(profile)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${s}`,

@@ -402,6 +402,25 @@ describe("deleting an account", () => {
     assert.match(html, /\/api\/account\/delete/);
   });
 
+  test("signing in from the deletion page returns to it; an outside next is ignored", async () => {
+    const page = await fetch(`${s.base}/account/delete`).then((r) => r.text());
+    const link = /<a href="(\/auth\/cid\/start\?next=[^"]+)">Sign in to Conjure<\/a>/.exec(page);
+    assert.ok(link, "the deletion page links to sign-in with a return path");
+    const start = await fetch(`${s.base}${link[1]}`, { redirect: "manual" });
+    assert.equal(start.status, 302);
+    const state = new URL(start.headers.get("location")).searchParams.get("state");
+    const pending = start.headers.get("set-cookie").split(";")[0];
+    const back = await fetch(`${s.base}/auth/cid/callback?code=carol&state=${state}`, { redirect: "manual", headers: { cookie: pending } });
+    assert.equal(back.status, 303);
+    assert.equal(back.headers.get("location"), "/account/delete");
+
+    const evil = await fetch(`${s.base}/auth/cid/start?next=${encodeURIComponent("https://evil.example/")}`, { redirect: "manual" });
+    const evilState = new URL(evil.headers.get("location")).searchParams.get("state");
+    const evilPending = evil.headers.get("set-cookie").split(";")[0];
+    const landed = await fetch(`${s.base}/auth/cid/callback?code=bob&state=${evilState}`, { redirect: "manual", headers: { cookie: evilPending } });
+    assert.equal(landed.headers.get("location"), "/", "an outside address falls back to the app");
+  });
+
   test("the delete call needs an explicit confirmation and a JSON body", async () => {
     assert.equal((await post(s, alice, "/api/account/delete", {})).status, 400);
     assert.equal((await post(s, alice, "/api/account/delete", { confirm: "yes" })).status, 400);

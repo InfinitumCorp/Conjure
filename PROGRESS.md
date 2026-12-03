@@ -1524,3 +1524,15 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Swept, no change needed:** `exchange`, `call`, `handleMention` and the route handlers in the same file; no other unbounded listener pattern found in `client/`.
 - **Still open (round 89 list):** items 1 to 9 unchanged.
 - Tests: 490 passing, 0 failing (was 488; 2 new).
+
+## Round 11 overnight build (2026-12-03): fix: "Sign in to Conjure" on the deletion page could not return to it
+
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
+- **Bug** (`src/server.js` `handleLogin`, `public/account-delete.html`): the sign-in helper in `src/cid.js` already seals a `next` path and returns it after the callback, with the open-redirect guard (`safeNext`). The server never used it: `/auth/cid/start` always passed no `next`, and the callback always redirected to `/`. So a reviewer or user who signed in from the deletion page landed in the app and had to find the page again. The page's link also went to `/login`, which does not carry a return path.
+- **Fix:**
+  - `/auth/cid/start` takes `?next=` and passes it to `startSignIn` (which keeps it only for same-site paths).
+  - The callback redirects to the sealed `next` (default `/`). Nothing else in the sign-in flow changed.
+  - The deletion page's "Sign in to Conjure" link is `/auth/cid/start?next=%2Faccount%2Fdelete`. Its text and layout are unchanged.
+- **Test** (`test/accounts.test.js`, 1 new in "deleting an account"): the deletion page's link returns to `/account/delete` after the fake issuer's callback; an outside `next` (`https://evil.example/`) falls back to `/`.
+- **Not changed:** the `/login` page (no visible change). The eight untranslated locales and the round 89 items 1 to 7 are unchanged; they need William's decisions.
+- Tests: 491 passing, 0 failing (was 490; 1 new). README test line updated to 491.
