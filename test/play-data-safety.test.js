@@ -24,6 +24,15 @@ describe("docs/play-data-safety.md matches the Android manifest", () => {
     assert.deepEqual(listed, declared);
   });
 
+  test("the doc's reason for ACCESS_NETWORK_STATE matches the code: the app reads no network state, and the offline page uses the WebView error", () => {
+    const activity = read("android", "src", "com", "conjure", "app", "MainActivity.java");
+    const sources = [activity, app, ads].join("\n");
+    assert.doesNotMatch(sources, /ConnectivityManager|NetworkInfo|getActiveNetwork|NetworkCapabilities/);
+    assert.match(activity, /onReceivedError\(/);
+    assert.match(doc, /no app code reads network state/);
+    assert.doesNotMatch(doc, /detecting that the network is down/);
+  });
+
   test("no location, contacts, camera, microphone, storage or advertising permission is declared", () => {
     assert.doesNotMatch(manifest, /LOCATION|CONTACTS|CAMERA|RECORD_AUDIO|READ_EXTERNAL|WRITE_EXTERNAL|AD_ID|READ_PHONE/);
   });

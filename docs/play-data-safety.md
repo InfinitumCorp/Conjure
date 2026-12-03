@@ -13,7 +13,7 @@ This describes what the code in this repository collects, shares and deletes, so
 The manifest declares only:
 
 - `android.permission.INTERNET`: loading the web app and calling the server.
-- `android.permission.ACCESS_NETWORK_STATE`: detecting that the network is down (the offline page).
+- `android.permission.ACCESS_NETWORK_STATE`: declared, but no app code reads network state. The offline page is shown from the WebView's own load error (`MainActivity.java`, `onReceivedError`). Removing it is an open item: the Amplitude Android SDK may check connectivity, and that cannot be verified offline (the SDK is fetched at build time). Remove it only after confirming the SDK does not need it, and update this line and the manifest together.
 
 No location, contacts, camera, microphone, storage, phone, advertising ID or account permission is declared.
 

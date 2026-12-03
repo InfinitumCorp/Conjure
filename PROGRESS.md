@@ -388,6 +388,22 @@ Source: `STORE-LAUNCH-RULES.md` section 4 ("Back up only non-secret data"). The 
 
 **Still open:** the Android in-app Delete account control and its placement; the Android privacy link in Settings or About; retention periods (William's decision); the release host and cleartext traffic; the store consent gate (section 5); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
 
+## Round 42 (2026-12-03): store launch, the documented network permission was not used by the app
+
+Source: `STORE-LAUNCH-RULES.md` section 4 ("Declare only the permissions actually used"), checked against `docs/play-data-safety.md`, which must match the code exactly.
+
+- **Finding:** the doc said `ACCESS_NETWORK_STATE` is for "detecting that the network is down". No app code reads network state (no `ConnectivityManager`, `NetworkInfo` or `NetworkCapabilities` anywhere in `android/`). The offline page is shown from the WebView's `onReceivedError`.
+- **Changed** (`docs/play-data-safety.md`): the permission line now says it is declared but not read by app code, and that removing it is open.
+- **Not changed:** the manifest. The Android build here is a Gradle-less script (`android/build.sh`) that does not merge dependency manifests, but the Amplitude SDK may check connectivity and need this permission. That cannot be verified offline, so removal is left as a decision for William or a build with the SDK in hand.
+- **Test** (`test/play-data-safety.test.js`, 1 new): fails if network-state APIs appear in the Android sources, if `MainActivity` stops using `onReceivedError`, or if the doc's reason drifts back to network detection.
+- Tests: 427 passing, 0 failing (was 426; 1 new).
+
+**Still open:**
+- **Android App Bundle:** `STORE-LAUNCH-RULES.md` section 4 asks for `bundleRelease` (AAB). `android/build.sh` builds an APK with aapt2, javac, d8 and apksigner, and there is no Gradle project. Producing an AAB needs the Android SDK and bundletool on the build machine, and neither can be verified here. Not attempted.
+- **Ad unit IDs:** `android/src/com/conjure/app/AdsConfig.java` keeps the production `RELEASE_BANNER` and the production `APP_ID` in `AndroidManifest.xml`. Ads are off, so nothing is served, but section 3 says to keep Google test IDs until production IDs are supplied. Confirm with William that the production IDs are the ones he supplied before `ADS_ENABLED` is switched on.
+- `ACCESS_NETWORK_STATE` removal: see above.
+- The rest is unchanged from round 35 to round 41: the in-app Delete account control on Android and its placement; the Android privacy link in Settings or About; retention periods (William's decision); the release host and cleartext traffic (`usesCleartextTraffic="true"`); the store consent gate (section 5); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
