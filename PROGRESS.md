@@ -1159,3 +1159,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
 - **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 54 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 471 passing, 0 failing, exit 0.
+- **Error text sent to clients:** `src/server.js` returns `err.message` in the search route (`json(res, err.status || 502, ...)` and the stream `error` event), and `friendly()` returns the Anthropic API error text. Grepped every `throw`/`new Error` under `src/search/`: the messages are fixed wording, a status code, or a service's error field. None builds a URL or header that carries a key. The Yandex and VEIL messages are the only ones that copy upstream text, and that text is not checked here; the grep does not prove a service could not echo a key back in its error.
+- **Brief top priority (Cognito):** unchanged; `test/cognito-removed.test.js` guards it.
+- **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 471 passing, 0 failing (unchanged).
