@@ -625,6 +625,13 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 
 **Still open (unchanged from round 65):** the Android App Bundle (needs a build-tool decision); the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check.
 
+## Round 67 (2026-12-03): test for the interview route's malformed bodies; no product change
+
+- **Sweep:** every `readJson` caller in `src/server.js` was checked. Each maps a failed read to 413 for an oversized body and 400 for bad JSON (`bodyError`, or the explicit branches on `/api/conjure`, `/api/refine` and the interview route). The interview route rethrows only errors that are not a `PredictError` or `SyntaxError`, and `PredictError` is the same `ConjureError` class the prediction service throws, so an unfinished forecast or a bad agent gets 400. Nothing answered 500 on reading.
+- **Test** (`test/predict.test.js`, 1 new): the interview route answers `null`, `5`, a string, `[]`, `{}` and a `null` agent id/question with 200 or 400, never 500, and no request reaches the crash guard. The route passed on the first run, so this pins behaviour rather than fixing a bug.
+- **Not changed:** the Cognito check (`test/cognito-removed.test.js`) still passes; the open items are unchanged from round 65.
+- Tests: 456 passing, 0 failing (was 455; 1 new). README test count updated to 456.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

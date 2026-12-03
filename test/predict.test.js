@@ -118,6 +118,18 @@ describe("prediction service with staff sign-in", () => {
     assert.ok(answer.answer.length > 0);
   });
 
+  test("the interview route answers malformed bodies with 400, never a 500", async () => {
+    const list = await (await fetch(`${s.base}/v1/predictions`, { headers: auth(productKey) })).json();
+    const done = list.find((p) => p.status === "done");
+    assert.ok(done, "a finished forecast to interview");
+    const url = `${s.base}/v1/predictions/${encodeURIComponent(done.id)}/interview`;
+    for (const raw of ["null", "5", "\"x\"", "[]", "{}", "{\"agentId\":42,\"question\":null}"]) {
+      const r = await fetch(url, { method: "POST", headers: auth(productKey), body: raw });
+      assert.ok(r.status === 200 || r.status === 400, `${raw} answered ${r.status}`);
+    }
+    assert.ok(!s.log().includes("request failed: POST /v1/predictions"), "no request reached the crash guard");
+  });
+
   test("products see only their own forecasts; staff see all", async () => {
     const other = await (await fetch(`${s.base}/api/admin/products`, { method: "POST", headers: auth(OWNER), body: JSON.stringify({ slug: "mail" }) })).json();
     const mine = await (await fetch(`${s.base}/v1/predictions`, { headers: auth(productKey) })).json();
