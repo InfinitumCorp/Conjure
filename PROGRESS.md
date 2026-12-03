@@ -704,3 +704,10 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **AdMob:** `android/src/com/conjure/app/AdsConfig.java` keeps `ADS_ENABLED = false`, so no ad loads. Wiring the SDK needs the Gradle decision (open item).
 - **Not changed, and why:** the open items are the same as round 74 and each needs a decision from William or access outside this repo. No new finding this round.
 - Tests: 458 passing, 0 failing (unchanged).
+
+## Round 76 (2026-12-03): sweep for the next item; ACCESS_NETWORK_STATE check blocked; no code changed
+
+- **Baseline:** `npm test` on the committed tree (`51e5a78`, branch `feat/conjure-build-2026-12-03`): 458 passing, 0 failing, no hang.
+- **Open Android permission (`ACCESS_NETWORK_STATE`, `android/AndroidManifest.xml`):** nothing in `android/src` calls `ConnectivityManager`, so the app's own code does not need it. Whether the Amplitude SDK needs it can only be settled by reading the pinned `analytics-android-1.37.1.aar` manifest. The AAR is not in `android/.deps` (not fetched), and a direct download of the pinned Maven artifact was refused in this session, so the check was not done. The permission stays until someone runs `bash android/scripts/fetch-deps.sh` (or fetches the AAR) and reads its manifest. Removing it first would risk breaking Amplitude's network checks.
+- **Not changed, and why:** the open items are the same as round 75 and each needs a decision from William or access outside this repo. This round adds only the blocked-check note above.
+- Tests: 458 passing, 0 failing (unchanged).
