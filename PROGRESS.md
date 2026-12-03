@@ -323,6 +323,22 @@ Source: `STORE-LAUNCH-RULES.md` section 1. This is the sign-in item that needs n
 
 **Still open for the sign-in item:** the Cumulus ID `provider=google|apple` hint and the direct buttons (infinitum-nexus `packages/cid`); Apple is off on the live issuer until its credentials exist; redeploying the ID server needs William's OK.
 
+## Round 37 (2026-12-03): store launch, privacy policy page
+
+Source: `STORE-LAUNCH-RULES.md` section 3 ("every app links its privacy policy ... on its store listing"). Nothing in the repo provided a policy URL, so this round adds one. It needs no credential and no decision, but the text is a draft for Infinitum to review.
+
+- **`public/privacy.html`** (new): the Conjure privacy policy, written to match `docs/play-data-safety.md` and the code. It covers the Cumulus ID account data, the prompts and built files, the Amplitude analytics set (web sessions and page views; Android sessions, app lifecycle and screen views), the model and search providers, what is not done (no sale, no ads, no user ID sent), deletion, and the contact address already in the code. It is marked "Draft for Infinitum Corporation review" on the page.
+- **`GET /privacy`** (`src/server.js`): served next to `/account/delete`, before the sign-in gate, so store reviewers can open it signed out.
+- **Link** from the footer of the deletion page (`public/account-delete.html`). No app screen or layout changed.
+- **Tests:** `test/privacy-policy.test.js` (11 tests). They fail if the route is removed, if the policy stops linking the deletion page, if it claims a user ID is sent (the web and Android code do not set one), if the analytics set it describes differs from the code, if ads or sale claims drift from `AdsConfig.java`, or if the provider names drift from `src/config.js` and `src/search/index.js`.
+- Tests: 419 passing, 0 failing (was 408; 11 new).
+
+**Still open for this item:**
+- **Privacy policy in the Android app**: the rules want it in Settings or About. The Android app has no settings or about screen, and the brief says not to change the layout, so it is not added. The store listing can link `https://<product host>/privacy` once the release host exists.
+- **Retention**: the policy does not state retention periods, because none are set in the code. William needs to decide them before the policy is published.
+- **Deletion page wording** (data-safety open item 5) still does not mention that Amplitude events already sent are not deleted. The policy says it, so the two pages now differ until the deletion page copy is updated.
+- The in-app Delete account control, the release server host, and the store consent gate (section 5) are unchanged from round 35.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

@@ -593,6 +593,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/healthz") return json(res, 200, { ok: true });
   // Public account-deletion page (Google Play needs a web URL for deletion requests). No sign-in needed to read it.
   if (req.method === "GET" && url.pathname === "/account/delete") return serveFile(res, path.join(PUBLIC, "account-delete.html"));
+  // Public privacy policy (store listings need a web URL; the deletion page links to it).
+  if (req.method === "GET" && url.pathname === "/privacy") return serveFile(res, path.join(PUBLIC, "privacy.html"));
   if (req.method === "GET" && STATIC.has(url.pathname)) {
     return serveFile(res, path.join(PUBLIC, url.pathname.slice(1)));
   }
