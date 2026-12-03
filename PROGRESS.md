@@ -1362,3 +1362,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Test** (`test/server.test.js`, 1 new): the `/login` page links `/privacy`, and `/privacy` answers 200 without a session.
 - **Not changed:** the sign-in screen already names only the providers the issuer offers (`socialProviders`), so the Google/Apple wording is unchanged. The round 89 items (release host and cleartext, HRVST consent gate, AdMob IDs, retention, native Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`, Cumulus ID `provider` hint, locales) still need William's decision or work in another repo.
 - Tests: 473 passing, 0 failing (was 472; 1 new). README test count updated to 473.
+
+## Round 77 overnight build (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `c194bed`): 473 passing, 0 failing, 59 suites, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
+- **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus.
+- **Not changed, and why:** the one code item left open by earlier rounds (a `conjure.json` holding JSON `null` gives a raw error in `refine`, rounds 73 and 74) is a low-value message change with no real input behind it, so it was not touched. Nothing else unblocked can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 473 passing, 0 failing (unchanged).
