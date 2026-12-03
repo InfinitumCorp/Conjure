@@ -107,7 +107,8 @@ const SPACE_RE = /^k_[0-9a-f]{24}$/;
 function confined(root, rel) {
   const target = path.resolve(root, rel);
   const r = path.relative(root, target);
-  return r && !r.startsWith("..") && !path.isAbsolute(r) ? target : null;
+  // Only ".." itself or a "../" prefix escapes the root; a name such as "..notes" stays inside it.
+  return r && r !== ".." && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r) ? target : null;
 }
 
 // Report-only policy for the HTML pages. It is not enforced yet: the pages use inline scripts and styles,

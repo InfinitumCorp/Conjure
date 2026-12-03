@@ -154,6 +154,9 @@ describe("accounts are isolated from each other", () => {
     assert.equal((await get(s, bob, `/api/download?dir=${aliceDir}`)).status, 404);
     assert.equal((await get(s, bob, `/api/download?dir=${aliceDir}&space=${aliceSpace}`)).status, 404);
     assert.equal((await get(s, bob, `/api/download?dir=${encodeURIComponent(`../${aliceSpace}/${aliceDir}`)}`)).status, 400);
+    // A name that starts with two dots is a name inside the space, not an escape: it is refused as "not a deliverable", not as a bad path.
+    assert.equal((await get(s, alice, "/api/download?dir=..notes")).status, 404);
+    assert.equal((await get(s, alice, "/api/download?dir=..")).status, 400);
   });
 
   test("B cannot refine A's build", async () => {

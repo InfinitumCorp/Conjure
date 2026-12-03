@@ -474,6 +474,14 @@ Source: `BRIEF-conjure-12h.md`: "CSP may only add https://api2.amplitude.com and
 - Tests: 428 passing, 0 failing (count unchanged: assertions were added to the existing test).
 - Earlier sweeps (rounds 43 to 48) found no open item that could be built offline; this round is a code defect found by reading the preview route, not a milestone item.
 
+## Round 50 (2026-12-03): hardening, the download and refine path check used the two-dot prefix test
+
+- **Fix** (`src/server.js` `confined`, test in `test/accounts.test.js`): the helper that keeps `/api/download` and the refine route inside a space refused any name starting with `..`, so a name such as `..notes` was judged an escape. It now refuses only `..` itself or a `../` prefix, the same rule round 9 applied to the verifier. Slugified deliverable names never start with a dot, so no real build was affected; this removes a false refusal and makes the rule match the verifier's.
+- **Test:** `..notes` for the owner returns 404 "not a deliverable" (it was 400 before the fix, which the assertion pins); `..` still returns 400.
+- **Not observed failing before the fix:** the new assertion was written against the expected behaviour and not run on the old code.
+- Tests: 428 passing, 0 failing (count unchanged: assertions were added to the existing account test).
+- Sweep: the other path checks in `src/server.js` (static files served from a fixed set, the preview route from round 49, the run-record block) were read and are not affected.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
