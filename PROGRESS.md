@@ -482,6 +482,18 @@ Source: `BRIEF-conjure-12h.md`: "CSP may only add https://api2.amplitude.com and
 - Tests: 428 passing, 0 failing (count unchanged: assertions were added to the existing account test).
 - Sweep: the other path checks in `src/server.js` (static files served from a fixed set, the preview route from round 49, the run-record block) were read and are not affected.
 
+## Round 51 (2026-12-03): client SDK, tests for the methods the mention path does not reach
+
+Source: the brief's "add or extend tests for what you change" and the open sweep in rounds 43 to 48, which found no store item buildable offline. Reading `client/conjure.mjs` against the `/v1` routes in `src/server.js` showed every SDK method matches its route (method, path, body), but `list`, `interview`, `cancel`, `predict`, the abort path of `wait`, and `handleMention` with `wait: true` had no test.
+
+- **No code changed.** The SDK and the server already agree; this round only pins that contract.
+- **Tests** (`test/client-sdk.test.js`, new `describe` block, 6 new): `list` GETs `/v1/predictions`; `interview` POSTs `{agentId, question}` to the encoded interview route and returns the answer; `cancel` POSTs `{}` to the cancel route; `predict` starts, polls, and returns the finished prediction; aborting during `wait` rejects with the abort reason and makes no further poll; `handleMention` with `wait` on returns the finished forecast as reply text.
+- **README** (`README.md`): the test count line now says 434.
+- **Noticed, not changed:** `client/conjure.mjs` `sleep()` only rejects on an abort that happens during the sleep. A signal aborted before the call is still caught, because the first `fetch` with that signal rejects, so this is not a live bug.
+- Tests: 434 passing, 0 failing (was 428; 6 new).
+
+**Still open:** unchanged from round 48. Every item needs a decision from William or access outside this repo: the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Android App Bundle; the Cumulus ID `provider` hint and direct Google and Apple buttons; the enforcing CSP; the `id.cumuluscloud.app/id/bar.js` connect-src check.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

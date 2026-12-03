@@ -385,3 +385,75 @@ describe("Node http adapters", () => {
     assert.equal(written.body, "hi");
   });
 });
+
+describe("createConjure: the methods the mention path does not reach", () => {
+  test("list GETs the product's predictions and returns the array", async () => {
+    const fetch = fakeFetch(() => ({ json: [{ id: "p_1", status: "done" }, { id: "p_2", status: "running" }] }));
+    const api = createConjure({ url: "http://c.test", key: "k", fetch });
+    const list = await api.list();
+    assert.deepEqual(list.map((p) => p.id), ["p_1", "p_2"]);
+    assert.equal(fetch.calls[0].method, "GET");
+    assert.equal(new URL(fetch.calls[0].url).pathname, "/v1/predictions");
+    assert.equal(fetch.calls[0].body, undefined);
+  });
+
+  test("interview POSTs the agent and question to the prediction's interview route and returns the answer", async () => {
+    const fetch = fakeFetch(() => ({ json: { answer: "I would wait." } }));
+    const api = createConjure({ url: "http://c.test", key: "k", fetch });
+    const out = await api.interview("p/1", "agent_7", "Why wait?");
+    assert.deepEqual(out, { answer: "I would wait." });
+    assert.equal(fetch.calls[0].method, "POST");
+    assert.equal(new URL(fetch.calls[0].url).pathname, "/v1/predictions/p%2F1/interview");
+    assert.deepEqual(fetch.calls[0].body, { agentId: "agent_7", question: "Why wait?" });
+  });
+
+  test("cancel POSTs an empty body to the prediction's cancel route", async () => {
+    const fetch = fakeFetch(() => ({ json: { cancelled: true } }));
+    const api = createConjure({ url: "http://c.test", key: "k", fetch });
+    assert.deepEqual(await api.cancel("p_1"), { cancelled: true });
+    assert.equal(fetch.calls[0].method, "POST");
+    assert.equal(new URL(fetch.calls[0].url).pathname, "/v1/predictions/p_1/cancel");
+    assert.deepEqual(fetch.calls[0].body, {});
+  });
+
+  test("predict starts the run, polls it, and returns the finished prediction", async () => {
+    let gets = 0;
+    const fetch = fakeFetch((method) => {
+      if (method === "POST") return { status: 202, json: { id: "p_9", status: "running", round: 0 } };
+      gets += 1;
+      return gets < 2
+        ? { json: { id: "p_9", status: "running", round: 1 } }
+        : { json: { id: "p_9", status: "done", round: 3, report: { outcome: "No" } } };
+    });
+    const api = createConjure({ url: "http://c.test", key: "k", fetch, pollMs: 1 });
+    const done = await api.predict("Will it slip?", { context: "notes", user: "u_1", source: "thread" });
+    assert.equal(done.status, "done");
+    assert.equal(done.report.outcome, "No");
+    assert.equal(fetch.calls[0].method, "POST");
+    assert.deepEqual(fetch.calls[0].body, { question: "Will it slip?", context: "notes", user: "u_1", source: "thread" });
+    assert.equal(fetch.calls.filter((c) => c.method === "GET").length, 2);
+  });
+
+  test("aborting while waiting stops the poll loop with the abort reason", async () => {
+    const fetch = fakeFetch(() => ({ json: { id: "p_1", status: "running", round: 1 } }));
+    const api = createConjure({ url: "http://c.test", key: "k", fetch, pollMs: 1000 });
+    const controller = new AbortController();
+    const stop = new Error("user pressed stop");
+    setTimeout(() => controller.abort(stop), 20);
+    await assert.rejects(api.wait("p_1", { signal: controller.signal }), (err) => err === stop);
+    assert.equal(fetch.calls.length, 1, "no poll after the abort");
+  });
+
+  test("handleMention with wait on returns the finished forecast as reply text", async () => {
+    const fetch = fakeFetch((method) => {
+      if (method === "POST") return { status: 202, json: { id: "p_3", status: "running", round: 0 } };
+      return { json: { id: "p_3", status: "done", round: 2, rounds: 2, agents: 4, question: "Q?", poles: { for: "the deal closes" }, report: { outcome: "Likely", probability: 0.72, confidence: "medium", drivers: ["budget"], signals: [] } } };
+    });
+    const api = createConjure({ url: "http://c.test", key: "k", fetch, pollMs: 1 });
+    const out = await api.handleMention("@conjure will Acme close in March?", { user: "u_2" });
+    assert.equal(out.prediction.id, "p_3");
+    assert.match(out.text, /^Conjure™ forecast: Likely/m);
+    assert.match(out.text, /72% likely that the deal closes/);
+    assert.match(out.text, /Drivers: budget\./);
+  });
+});
