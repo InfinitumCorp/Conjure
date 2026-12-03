@@ -1141,3 +1141,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Still open (unchanged from round 47):** items 1 to 7 need William's decision or access outside this repo; items 8 and 9 are in infinitum-nexus.
 - **Not changed, and why:** no unblocked item with a verifiable offline fix. This round adds only this entry.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 50 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 471 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** unchanged; `test/cognito-removed.test.js` guards it. `grep -ril cognito` outside `node_modules` hits only this log, the two guard tests and the `cognito` drop check in `test/cid.test.js`.
+- **TODO and FIXME sweep:** the only markers are the two Android build-tool notes (`AdsConfig.java`, `AmplitudeConfig.java`) and one prompt line in `src/engine.js`. Both Android notes wait on the Gradle and AdMob decisions (round 89 items 3 and 6).
+- **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 471 passing, 0 failing (unchanged).
