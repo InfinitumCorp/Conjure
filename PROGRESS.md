@@ -1242,3 +1242,13 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
 - **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 64 overnight build (2026-12-03): stale race note corrected; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 471 passing, 0 failing, exit 0.
+- **Stale finding corrected:** the round 26 entry above says the account-deletion race was "found, not fixed". It was fixed in rounds 27 to 29. The code now has what round 26 proposed: `deletingSpaces` in `src/server.js` is marked before the first await in `POST /api/account/delete` and cleared in a `finally`; `runJob` refuses with 409 when the space is marked or `access.isActive(who)` is false, with no await between that check and `jobs.set`. The mkdir before `runJob` was removed in round 29, so a refused request leaves no folder.
+- **Test coverage checked:** `test/accounts.test.js` covers `isActive` for deleted and other accounts, a running build blocking deletion (409), and deletion clearing builds, sign-in and cookies. The `deletingSpaces` interleaving itself has no direct test; it needs a hook to hold the deletion open, so none was added.
+- **Staff owner (brief: admin `william@cumuluscloud.app`):** not hard-coded, by design. Owners come from the `CID_OWNERS` environment variable (`src/cid.js` `cidConfig`); with it empty, nobody is an owner. `deploy/aws/deploy.mjs` only prints the instruction to set it. Setting `CID_OWNERS` to the owner's Cumulus ID or email is a deploy-time step for William; no code or secret was changed.
+- **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 471 passing, 0 failing (unchanged).
