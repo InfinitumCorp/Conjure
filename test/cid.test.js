@@ -193,6 +193,9 @@ test("finishSignIn: an issuer that refuses, or returns no cid, fails with the is
   await assert.rejects(finishSignIn(args(fakeFetch(400, { error: "invalid_grant" }))), /invalid_grant/);
   await assert.rejects(finishSignIn(args(fakeFetch(200, { profile: {} }))), /did not accept/);
   await assert.rejects(finishSignIn(args(fakeFetch(500, {}))), /did not accept/);
+  // A JSON null answer must give the same plain message, not a TypeError from reading fields off null.
+  await assert.rejects(finishSignIn(args(fakeFetch(200, null))), /did not accept/);
+  await assert.rejects(finishSignIn(args(fakeFetch(400, null))), /did not accept/);
 });
 
 test("finishSignIn: an unreachable issuer gives a plain message", async () => {

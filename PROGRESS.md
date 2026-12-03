@@ -582,6 +582,14 @@ Source: round 59's open item (the `guardRequests` wiring in `src/server.js` had 
 - **Still open, unchanged from round 60:** the Android App Bundle (needs a build-tool decision); the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check.
 - Tests: 452 passing, 0 failing (unchanged).
 
+## Round 62 (2026-12-03): fix: a JSON null answer from Cumulus ID gave a TypeError, not the sign-in message
+
+- **Bug fixed** (`src/cid.js` `finishSignIn`, assertions in `test/cid.test.js`): the token exchange read `res.json()` with a `.catch(() => ({}))`, but a body of `null` parses fine, so `out` was `null` and `out.profile` threw a TypeError. Reproduced before the fix: `fakeFetch(200, null)` rejected with "Cannot read properties of null (reading 'profile')". The sign-in page would show that raw message instead of "Cumulus ID did not accept that sign-in."
+- **Fix:** `out` falls back to `{}` when the answer is `null`. Non-null answers are unchanged.
+- **Tests:** the existing refusal test now also covers a `null` answer with a 200 and with a 400, both expecting the plain message.
+- **Checked, not changed:** the Cognito top priority (`STORE-LAUNCH-RULES.md` section 0) is still in place: no Cognito sign-in path, button, setting or dependency in the repo; `test/cognito-removed.test.js` guards it. Other `res.json()` readers (`src/predict/openai.js`, `src/llm-auth.js`, `src/providers.js`) also read fields off an unchecked body, but each sits in a caller that turns the throw into a failed run or a fallback, so they were left alone.
+- Tests: 452 passing, 0 failing (unchanged count; assertions added to an existing test).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
