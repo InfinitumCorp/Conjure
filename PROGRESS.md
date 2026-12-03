@@ -1114,3 +1114,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Round 89 list:** items 1 to 9 are unchanged. Each still needs William's decision or work in infinitum-nexus, and none can be finished and verified offline without inventing a value or changing the Android layout.
 - **Not changed, and why:** no unblocked item in the repo. This round adds only this entry.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 46 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `e61ac50`): 471 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** unchanged; `grep -ri cognito` outside `node_modules` still hits only this log, the guard tests and the `cognito` drop check in `test/cid.test.js`.
+- **Milestones:** `MILESTONES.md` has no open item that can be finished offline. M5 needs the live Russia models, M6 is done, and M7 needs live services, AWS changes or a signing key.
+- **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** no unblocked item in the repo. Adding the Android Delete account or privacy link would change the Android layout, and the untranslated locales are generated in another repo, so neither was attempted. This round adds only this entry.
+- Tests: 471 passing, 0 failing (unchanged).
