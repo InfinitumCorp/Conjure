@@ -1294,3 +1294,18 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
 - **Not changed, and why:** the same conclusion as rounds 59 to 68. Nothing unblocked can be built and verified offline without inventing a value (release host, AdMob IDs, retention periods), changing the Android layout (in-app Delete account, Settings/About privacy link), or touching another repo (Cumulus ID provider hint, locales). This round adds only this entry.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 70 overnight build, rerun (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 471 passing, 0 failing, 59 suites, exit 0.
+- **Brief top priority (Cognito):** still removed. `grep -ril cognito` outside `node_modules` hits only this log, the guard tests (`test/cognito-removed.test.js`, `test/no-committed-secrets.test.js`) and the `cognito` drop check in `test/cid.test.js`.
+- **Checked against `STORE-LAUNCH-RULES.md`:** targetSdk 35 and minSdk 24 are in `android/AndroidManifest.xml`, and `test/play-data-safety.test.js` asserts them. The Amplitude web and Android configs are asserted in tests. The round 89 list (items 1 to 9) is unchanged.
+- **Not changed, and why:** every open item still needs William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and privacy-link placement, App Bundle and signing, `ACCESS_NETWORK_STATE`) or work in infinitum-nexus (Cumulus ID `provider` hint, the eight locales). None can be finished and verified offline without inventing a value or changing the Android layout, which the brief forbids. This run adds only this entry.
+
+## Round 71 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 471 passing, 0 failing, 59 suites, exit 0.
+- **Brief context:** `BRIEF-conjure-12h.md` and `STORE-LAUNCH-RULES.md` were read. Their section 0 (Cognito) is recorded as done in earlier rounds and guarded by `test/cognito-removed.test.js`.
+- **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and privacy-link placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 471 passing, 0 failing (unchanged).
