@@ -91,6 +91,7 @@ export class PredictionService extends EventEmitter {
     this.records = new Map();
     this.queue = [];
     this.running = 0;
+    this.writing = Promise.resolve();
   }
 
   async load() {
@@ -106,12 +107,29 @@ export class PredictionService extends EventEmitter {
     }
   }
 
-  async save(rec) {
+  /**
+   * Writes one run record. Saves queue behind each other, and each stringifies the record when it
+   * runs, so the file holds the newest state. Overlapping saves (two interview answers finishing
+   * together, or a progress save and a final save) used to share one temp file, and the second
+   * rename failed with ENOENT.
+   */
+  save(rec) {
+    const run = this.writing.then(() => this.writeRecord(rec));
+    this.writing = run.catch(() => {});
+    return run;
+  }
+
+  async writeRecord(rec) {
     const file = path.join(this.dir, `${rec.id}.json`);
-    const tmp = `${file}.${process.pid}.tmp`;
+    const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
     const { controller: _c, ...data } = rec;
-    await fs.writeFile(tmp, JSON.stringify(data));
-    await fs.rename(tmp, file);
+    try {
+      await fs.writeFile(tmp, JSON.stringify(data));
+      await fs.rename(tmp, file);
+    } catch (err) {
+      await fs.rm(tmp, { force: true }).catch(() => {});
+      throw err;
+    }
   }
 
   get(id) {

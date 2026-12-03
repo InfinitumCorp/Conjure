@@ -1584,3 +1584,17 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not changed, same pattern:** `src/settings.js` `save()` (`settings.json.<pid>.tmp`, no queue) and `src/predict/service.js` `save(rec)` (`<id>.json.<pid>.tmp`, no queue). Neither was reproduced; both are only written by one call at a time in the current code paths, so they were left alone for this round.
 - README test line updated to 501.
 - Tests: 501 passing, 0 failing (was 500; 1 new).
+
+## Round 16 overnight build (2026-12-03): fix: overlapping saves of one prediction record failed with ENOENT
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 501 passing, 0 failing.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The round 89 open items are unchanged and still need William's decisions or work in another repo.
+- **Bug** (`src/predict/service.js` `save`): every save of a run record wrote to the same temp path (`<id>.json.<pid>.tmp`) with no queue, the same pattern round 15 fixed for the access store. Two saves of one record at once shared that file, and the second rename failed with `ENOENT`. This can happen when two interview answers (`ask`) finish together, or when a run's final save overlaps a late save. The interview answer was then reported as failed even though the model had answered.
+  - Reproduced first: 40 overlapping saves of one record gave 39 `ENOENT` rejections on the old code.
+- **Fix:**
+  - `save()` queues behind the previous save of any record (`this.writing`). Each queued write stringifies the record when it runs, so the file holds the newest state.
+  - The temp name adds a random UUID, and a failed write removes its temp file.
+- **Test** (`test/predict-save.test.js`, new, 2 tests): 40 overlapping saves all succeed and the file holds the newest value with no `.tmp` left; a save that fails (BigInt in the record) rejects, leaves no temp file, and the next save works.
+- **Not changed, same pattern:** `src/settings.js` `save()` (`settings.json.<pid>.tmp`, no queue). Two geo-routing toggles at once could hit the same race. It is one call per toggle in the UI, so it was left for a later round; the same fix applies.
+- README test line updated to 503.
+- Tests: 503 passing, 0 failing (was 501; 2 new).
