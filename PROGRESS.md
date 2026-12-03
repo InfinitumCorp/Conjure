@@ -1370,3 +1370,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus.
 - **Not changed, and why:** the one code item left open by earlier rounds (a `conjure.json` holding JSON `null` gives a raw error in `refine`, rounds 73 and 74) is a low-value message change with no real input behind it, so it was not touched. Nothing else unblocked can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 473 passing, 0 failing (unchanged).
+
+## Round 78 overnight build (2026-12-03): fix: refine on a non-object conjure.json gave a raw TypeError
+
+- **Bug** (`src/engine.js` `refine`): a `conjure.json` that parses but is not an object (the JSON `null`, a number, a string or an array) passed the missing-file check, then `manifest.intent` threw a raw TypeError ("Cannot read properties of null"), which the UI showed as-is. This is the same class of fault as rounds 55, 62 and 63, and it was the open item from rounds 73 and 74.
+- **Fix:** a parse failure and a non-object manifest now both raise the same `ConjureError` as a missing file ("no conjure.json in ...; refine works on folders Conjure created"). No other code changed.
+- **Test** (`test/conjure.test.js`, 1 new): `refine` refuses `null`, `42`, `"text"`, `[]` and unparseable text with a `ConjureError` naming conjure.json.
+- **Not changed:** the list and preview routes in `src/cli.js` and `src/server.js` already skip a bad `conjure.json` inside a try block, so they were not touched.
+- Tests: 474 passing, 0 failing (was 473; 1 new). README test count updated to 474.

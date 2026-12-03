@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { conjure, slugify } from "../src/engine.js";
+import { conjure, slugify, ConjureError } from "../src/engine.js";
 import { MockProvider } from "../src/providers.js";
 import { Workspace, WorkspaceError } from "../src/workspace.js";
 import { verifyWorkspace } from "../src/verify.js";
@@ -118,6 +118,19 @@ test("refine applies a change, re-verifies and records history", async () => {
   const r2 = await refine({ dir: built.workspace, change: "second tweak", provider: new MockProvider() });
   assert.equal(r2.history.length, 2);
   await assert.rejects(refine({ dir: out, change: "x", provider: new MockProvider() }), /no conjure.json/);
+});
+
+test("refine refuses a conjure.json that is not an object with the same message as a missing one", async () => {
+  const { refine } = await import("../src/engine.js");
+  for (const body of ["null", "42", '"text"', "[]", "not json"]) {
+    const dir = await tmp();
+    await fs.writeFile(path.join(dir, "conjure.json"), body);
+    await assert.rejects(refine({ dir, change: "x", provider: new MockProvider() }), (err) => {
+      assert.ok(err instanceof ConjureError, "a ConjureError, not a raw TypeError");
+      assert.match(err.message, /no conjure.json/);
+      return true;
+    }, `conjure.json = ${body}`);
+  }
 });
 
 test("cancelling aborts the run and still writes a transcript", async () => {

@@ -401,6 +401,10 @@ export async function refine({ dir, change, provider, maxTurns = 30, maxRepairs 
   try {
     manifest = JSON.parse(await workspace.read("conjure.json"));
   } catch {
+    manifest = null;
+  }
+  // A manifest that parses but is not an object (for example a JSON null) is as unusable as a missing one.
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
     throw new ConjureError(`no conjure.json in ${dir}; refine works on folders Conjure created`);
   }
 
