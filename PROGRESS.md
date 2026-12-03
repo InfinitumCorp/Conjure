@@ -1454,3 +1454,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **AdMob application ID in the manifest (`android/AndroidManifest.xml`):** left as it is. `test/play-data-safety.test.js` asserts that it is both declared and disclosed in `docs/play-data-safety.md`, so removing it would reverse a documented decision. It is round 89 item 3, which William decides.
 - **Not changed, and why:** the remaining store items are the round 89 list (items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus). The one code-level item still open, the native Android Delete account and Settings/About link, needs a layout change, which the brief forbids. This round adds only this entry.
 - Tests: 475 passing, 0 failing (unchanged).
+
+## Round 3 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 475 passing, 0 failing, 59 suites, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
+- **Checked against the round 89 list:** items 1 to 7 still need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** no open item can be finished and verified offline without inventing a value, changing the Android layout, or touching another repo. This run adds only this entry.
+- Tests: 475 passing, 0 failing (unchanged).
