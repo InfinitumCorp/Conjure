@@ -1637,3 +1637,15 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not changed:** `src/server.js` account-folder migration (`catch {}` around the legacy move) and `src/providers.js`/`src/verify.js`/`src/search/research.js` parse fallbacks. They are guarded fallbacks or retry paths, not lost data.
 - README test line updated to 509.
 - Tests: 509 passing, 0 failing (was 506; 3 new).
+
+## Round 20 overnight build (2026-12-03): sweep for an unblocked store item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree): 509 passing, 0 failing, 63 suites, exit 0.
+- **Brief top priority (Cognito):** still removed. The only matches for `cognito` outside `PROGRESS.md` are the guard test (`test/cognito-removed.test.js`), a negative assertion in `test/cid.test.js` and the committed-secret scan.
+- **Checked, no defect found:**
+  - Account deletion race: a build that starts during `POST /api/account/delete` is refused, because the space is marked in `deletingSpaces` before the first await. A build already running gets 409.
+  - Prediction records are not owned by sign-in accounts. They are created only through the product API (`/v1`, product keys), so deleting a user account leaves none of its data behind.
+  - Sign-in screen: the "Create a Cumulus ID" button and the Google/Apple line (from the issuer's provider list) are present; the deletion page's sign-in link returns to `/account/delete`.
+- **Still open, unchanged from round 89:** items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo.
+- Tests: 509 passing, 0 failing (unchanged).
