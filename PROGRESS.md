@@ -533,6 +533,15 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not run in full this round.** The working tree has uncommitted edits that were not made in this round: `src/guard.js` and `test/guard.test.js` drop `GuessGuard` and `clientIp` (the sign-in guessing lockout), and `src/server.js` is changed to wrap its handlers with `guardRequests` but still imports `GuessGuard` and `clientIp`. Result: `node -e "import('./src/server.js')"` fails with "does not provide an export named 'GuessGuard'", and `test/server.test.js` hangs until Node gives up, so `npm test` cannot finish on this tree. `test/guard.test.js` passes on its own (5 tests). Those edits were left as they are and are not in this commit. Whoever owns them needs to keep the lockout exports or update the `server.js` import before a full `npm test` can be trusted.
 - **README test count not changed.** It still says 444 (round 55). The full count is unknown until the working tree imports again, so the new tests are not counted there yet.
 
+## Round 57 (2026-12-03): the working tree does not start; the sign-in lockout is missing from it
+
+- **No code changed.** The tree has uncommitted edits to `src/guard.js`, `src/server.js` and `test/guard.test.js` that were not made in this round. They are left as they are and are not in this commit.
+- **Found:** `src/guard.js` in the working tree no longer exports `GuessGuard` or `clientIp`. It now exports only `guardRequests`, the crash wrapper for the request handlers. `src/server.js` in the same tree still imports `GuessGuard` and `clientIp` (line 27), creates `new GuessGuard()` (line 67) and calls `clientIp(req)` (line 615). Result: `node -e "import('./src/server.js')"` fails with "does not provide an export named 'GuessGuard'", and `npm test` stops at the server start in `test/server.test.js` and then hangs (about 200 s before the runner gives up).
+- **Why it matters:** `GuessGuard` is the sign-in guessing lockout (committed in `bc7fa48`). It throttles wrong staff tokens, product keys and session cookies. The working-tree edit removes it from `guard.js` but leaves `server.js` using it. The `guardRequests` wrapper itself is sound and would fix the crash class that round 55 found. It is not committed.
+- **Suggested repair, for whoever owns the edit:** keep `GuessGuard` and `clientIp` exported from `src/guard.js` next to `guardRequests` (an additive change, the committed code plus the wrapper), restore the lockout tests in `test/guard.test.js`, and run `npm test`. This is a decision for the owner, so it was not made here.
+- **Not verified:** the committed tree was not re-run in isolation this round (a temporary export was refused in this session), so the test count below is the one from round 56, not a fresh run.
+- Tests: not run to a pass or fail result. `npm test` on the working tree fails as described above.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
