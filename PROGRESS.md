@@ -770,3 +770,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Added** `test/no-local-credentials.test.js` (3 tests, no source change). It scans every `.html` and `.js` under `public/` and `src/` for a password input (any quoting style), a field named or id'd `pin`, `passcode` or `password`, and "new password" wording. The second and third tests check that the patterns refuse the common markup and allow the Cumulus ID wording and the "does not store a password or PIN" sentence.
 - The Android `usesCleartextTraffic` and `localhost:4317` items, the AdMob IDs and the other open items from round 83 are unchanged; each still needs William's decision or access outside this repo.
 - Tests: 461 passing, 0 failing (was 458; 3 new).
+
+## Round 85 (2026-12-03): secret-scan guard for the shipped tree
+
+- **Why this item:** every store item still open needs a decision or outside access (rounds 73 to 84). The one launch-hygiene check that can run offline and is not yet guarded is whether a real credential has been committed. Rounds 81 and 82 swept code patterns, not secrets.
+- **Sweep (one-off, before the test):** searched the working tree for Anthropic, AWS, Google, GitHub and Slack token shapes and for private-key blocks. Hits were only the redaction prefix `sk-ant-` in `src/resilience.js`, the AWS documentation example key `AKIAIOSFODNN7EXAMPLE` in `test/resilience.test.js` (a test fixture), and the prompt-only helper `set-key.ps1`. No real credential found.
+- **Added** `test/no-committed-secrets.test.js` (2 tests, no source change). It scans the same shipped roots as `test/cognito-removed.test.js` and fails if a token with a body after its prefix appears (Anthropic `sk-ant-`, AWS `AKIA`/`ASIA`, a private-key block, Google `AIza`, GitHub `gh?_`, Slack `xox?-`). Prefixes alone pass, so the redaction code and the key prompt are allowed. Tests are not scanned.
+- **README** test count updated to 463 (it said 458, which was stale after round 84).
+- **Not changed:** every other open item is the same as round 84 and still needs William's decision or access outside this repo.
+- Tests: 463 passing, 0 failing (was 461; 2 new).
