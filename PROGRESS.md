@@ -404,6 +404,22 @@ Source: `STORE-LAUNCH-RULES.md` section 4 ("Declare only the permissions actuall
 - `ACCESS_NETWORK_STATE` removal: see above.
 - The rest is unchanged from round 35 to round 41: the in-app Delete account control on Android and its placement; the Android privacy link in Settings or About; retention periods (William's decision); the release host and cleartext traffic (`usesCleartextTraffic="true"`); the store consent gate (section 5); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
 
+## Round 43 (2026-12-03): sweep for the next store item, nothing new to build
+
+- **No code changed.** Re-read `MILESTONES.md`, `STORE-LAUNCH-RULES.md` and this log, then checked each store item that is still open against what can be done in this repo without a decision or outside access:
+  - **Android in-app Delete account, Android privacy link in Settings or About:** the Android app has no settings or about screen. Adding one changes the layout, which the brief forbids. The web pages already carry both links, and the WebView shows them when the signed-in page is open.
+  - **Retention periods:** the policy must not state them until William decides. The code sets none.
+  - **Release host and cleartext traffic** (`usesCleartextTraffic="true"`, `http://localhost:4317/`): the release host is a decision. The repo has no approved https host to put in its place.
+  - **Store consent gate (section 5, HRVST):** William's decision. Nothing was removed or weakened.
+  - **Ad unit IDs:** `AdsConfig.java` and `AndroidManifest.xml` keep the production IDs. The rules say to keep test IDs until production IDs are supplied. Ads are off, so nothing is served; the change would replace IDs the owner put in the repo, so it is left for William to confirm.
+  - **Android App Bundle (`bundleRelease`):** needs the Android SDK and bundletool on the build machine. Not verifiable here.
+  - **iOS items** (`PrivacyInfo.xcprivacy`, purpose strings, ATT, `ITSAppUsesNonExemptEncryption`): there is no iOS or macOS project in this repo (`ios`, `*.xcodeproj` and `Info.plist` globs return nothing), so they belong to the app that will be generated from Conjure's store rules, outside this clone.
+  - **Cumulus ID `provider` hint and direct Google and Apple buttons:** in infinitum-nexus, outside this repo.
+- The brief's Amplitude and CSP requirements were checked in round 33; no CSP `connect-src` is set, and adding a full CSP is still not done (see round 33).
+- Tests: 427 passing, 0 failing (run before this entry; unchanged).
+
+**Still open (unchanged from round 42):** the Android in-app Delete account control and its placement; the Android privacy link in Settings or About; retention periods; the release host and cleartext traffic; the store consent gate (section 5); the ad unit ID confirmation; `ACCESS_NETWORK_STATE` removal; the Android App Bundle; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
