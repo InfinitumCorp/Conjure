@@ -598,6 +598,20 @@ Source: round 59's open item (the `guardRequests` wiring in `src/server.js` had 
 - Store-rules and milestone items are unchanged; they are still blocked on the decisions and outside access listed in rounds 43 to 48 and 58.
 - Tests: 454 passing, 0 failing (was 452; 2 new). README test count updated to 454.
 
+## Round 64 (2026-12-03): sweep for null JSON answers finished; no code changed, shell blocked
+
+- **Audit:** every `res.json()` reader in `src/` was checked for a field read on a `null` body (the crash class of rounds 55, 62 and 63). `src/cid.js`, `src/predict/openai.js` (the two answer readers and `failure`), `src/providers.js` (answer and `openWeightsFailure`) and `src/plans.js` are covered by the round 62 and 63 fixes or by a `?? {}`/`?.` guard. `src/llm-auth.js` and `modelUsage` use `?.` on the body. A truthy non-object body reads as an empty answer and cannot throw. `src/predict/vendor/*.ts` are vendored copies and were not changed.
+- **No code change.** The sweep found nothing new.
+- **Not run this round:** the shell was refused for every command in this session (`requires approval`), so `npm test` could not be run and nothing was committed. The change to this file is not committed and the last tested state is round 63 (454 passing, from that round's entry).
+
+## Round 65 (2026-12-03): sweep for null bodies in the client SDK and the body cap; no code changed
+
+- **Shell check:** the shell was refused in round 64; it works again in this round. Baseline `npm test` on the tree at round 64: 454 passing, 0 failing, no hang.
+- **Client SDK null answers:** `client/conjure.mjs` reads the body as text and parses it, so a `null` answer becomes `data = null`. The error path reads `data?.error`, so it cannot throw. The mention route reads `request.json().catch(() => null)` and then checks `!body`. Nothing to fix.
+- **Body cap against the intent cap:** `/api/conjure` and `/api/refine` allow 16 KiB of body. The intent is checked at 4000 UTF-16 units, so the largest intent in bytes is 4000 units of 3-byte characters, about 12 KB, plus a small JSON envelope. A valid intent therefore cannot hit the 413 that round 52 worried about. The 4-byte emoji case is capped by the same length check at about 8 KB. No change.
+- **Still open:** unchanged from round 61. The Android App Bundle (needs a build-tool decision); the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check.
+- Tests: 454 passing, 0 failing (unchanged).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
