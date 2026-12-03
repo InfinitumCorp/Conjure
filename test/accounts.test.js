@@ -164,6 +164,16 @@ describe("accounts are isolated from each other", () => {
     assert.equal(r.status, 404);
   });
 
+  test("refine refuses a dir that is not one folder name in the caller's own space", async () => {
+    // The space root itself, the parent, another space, and anything with a separator must never be refined.
+    for (const dir of ["", ".", "..", `../${aliceSpace}/${aliceDir}`, `${aliceDir}/..`, "a/b", "a\\b", "x/../" + aliceDir]) {
+      const r = await post(s, alice, "/api/refine", { dir, change: "make it red" });
+      assert.equal(r.status, 400, `dir ${JSON.stringify(dir)} should be refused as not a deliverable name`);
+    }
+    // A two-dot name is a folder name inside the space, not an escape: it is simply not a build.
+    assert.equal((await post(s, alice, "/api/refine", { dir: "..notes", change: "make it red" })).status, 404);
+  });
+
   test("B cannot see or cancel A's run in progress", async () => {
     assert.equal(await startDetached(s, alice, "a slow stopwatch"), 200);
     await wait(50);

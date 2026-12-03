@@ -641,6 +641,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not changed, and why:** every item still open needs a decision from William or access outside this repo. That is the same list as round 67: the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Android App Bundle; the Cumulus ID `provider` hint and direct Google and Apple buttons; the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check; the eight untranslated locales; and the live M5 and M7 items.
 - Tests: 456 passing, 0 failing (unchanged).
 
+## Round 69 (2026-12-03): test for the refine route's folder-name check
+
+- **No product change.** Re-checked the refine route (`/api/refine` in `src/server.js`): `dir` must be a string with no `/` or `\`, and `confined()` refuses the space root (`""`, `.`), the parent (`..`) and any escape, so a refine can only name one deliverable folder in the caller's own space. Read as correct.
+- **Test** (`test/accounts.test.js`, 1 new, "refine refuses a dir that is not one folder name in the caller's own space"): the owner's own space is refused with 400 for `""`, `.`, `..`, a `../<space>/<build>` escape, `<build>/..`, `a/b`, `a\b` and `x/../<build>`; `..notes` is still a name inside the space and gets 404 (no build). The route passed on the first run, so this pins behaviour rather than fixing a bug.
+- Tests: 457 passing, 0 failing (was 456; 1 new). README test count updated to 457.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
