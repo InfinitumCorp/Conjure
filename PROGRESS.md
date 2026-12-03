@@ -1559,3 +1559,15 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Still open (round 89 list):** items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus. Android `usesCleartextTraffic="true"` and `allowBackup` stay as documented.
 - README test line updated to 498.
 - Tests: 498 passing, 0 failing (was 494; 4 new).
+
+## Round 14 overnight build (2026-12-03): fix: a corrupt access store loaded as empty and was then overwritten
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 498 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The round 89 open items are unchanged and still need William's decisions or work in another repo.
+- **Bug** (`src/access.js` `AccessStore.load`): every read or parse error was swallowed, so a cut-off or hand-edited `access.json` left the store empty. The next `save()` (any sign-in, plan change, product key or build count) then replaced the file, dropping every account, product key and count in it. The server also started with no error.
+- **Fix:** a missing file (`ENOENT`) or an empty file still starts an empty store. Any other read error is rethrown. A file that does not parse throws `"<file> is not valid JSON; fix or restore it before starting the server"`, and nothing is written. Valid files load as before.
+- **Test** (`test/access.test.js`, 2 new in "loading the store"): a missing or empty file starts empty; a corrupt file rejects the load and its bytes are unchanged. The corrupt-file test failed on the old code ("Missing expected rejection") and passes now.
+- **Effect for operators:** a corrupt `access.json` now stops the server at start with that message. Restore the file from a copy, or move it aside to start with an empty store.
+- **Not changed:** the same swallow-and-continue pattern in `src/predict/service.js` `load()` (a bad run record is skipped, and that run is not shown) and in `server.js` `history()`. Both only lose a single record from a list, never the whole store, so they are left as they were.
+- README test line updated to 500.
+- Tests: 500 passing, 0 failing (was 498; 2 new).

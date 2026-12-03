@@ -26,6 +26,27 @@ async function store(name = `${Math.random().toString(36).slice(2)}.json`, owner
 
 const admin = { name: "Test admin" };
 
+describe("loading the store", () => {
+  test("a missing file starts empty, and an empty file does too", async () => {
+    const s = await store("never-written.json");
+    assert.deepEqual(s.data.users, []);
+    assert.deepEqual(s.data.products, []);
+    await fs.writeFile(path.join(dir, "empty.json"), "");
+    const e = await store("empty.json");
+    assert.deepEqual(e.data.users, []);
+  });
+
+  test("a file that is not valid JSON stops the load and is not overwritten", async () => {
+    // A cut-off or hand-edited file must not be read as an empty store: the next save would
+    // replace it and lose every account and product key in it.
+    const file = path.join(dir, "corrupt.json");
+    const broken = '{"products":[],"users":[{"id":"u1"';
+    await fs.writeFile(file, broken);
+    await assert.rejects(new AccessStore({ file, ownerToken: OWNER_TOKEN }).load(), /corrupt\.json/);
+    assert.equal(await fs.readFile(file, "utf8"), broken);
+  });
+});
+
 describe("safeEqual", () => {
   test("equal strings match, and differing strings or lengths do not", () => {
     assert.equal(safeEqual("abc", "abc"), true);

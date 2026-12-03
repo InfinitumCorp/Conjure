@@ -39,9 +39,23 @@ export class AccessStore {
 
   async load() {
     await fs.mkdir(path.dirname(this.file), { recursive: true });
+    let text;
     try {
-      this.data = { products: [], users: [], ...JSON.parse(await fs.readFile(this.file, "utf8")) };
-    } catch {}
+      text = await fs.readFile(this.file, "utf8");
+    } catch (err) {
+      if (err.code === "ENOENT") return this;
+      throw err;
+    }
+    if (!text.trim()) return this;
+    // A file that does not parse is refused, not read as empty: save() would overwrite it and
+    // lose every account and product key in it. Fix or restore the file, then start again.
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error(`${this.file} is not valid JSON; fix or restore it before starting the server`);
+    }
+    this.data = { products: [], users: [], ...parsed };
     return this;
   }
 
