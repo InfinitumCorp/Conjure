@@ -1259,3 +1259,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
 - **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
 - **Not changed, and why:** the same conclusion as rounds 59 to 64. Nothing unblocked can be built and verified offline without inventing a value (release host, AdMob IDs, retention periods), changing the Android layout (in-app Delete account, Settings/About privacy link), or touching another repo (Cumulus ID provider hint, locales). This round adds only this entry.
+
+## Round 66 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `bc1b427`): 471 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
+- **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** the same conclusion as rounds 59 to 65. Nothing unblocked can be built and verified offline without inventing a value (release host, AdMob IDs, retention periods), changing the Android layout (in-app Delete account, Settings/About privacy link), or touching another repo (Cumulus ID provider hint, locales). This round adds only this entry.
+- Tests: 471 passing, 0 failing (unchanged).
