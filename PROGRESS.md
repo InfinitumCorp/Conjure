@@ -996,3 +996,13 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not changed:** `test/geo.test.js` still uses a random range (49000 to 50000). Its `startServer` is synchronous, so converting it needs its callers changed too. The overlap with OS-assigned ports is unlikely but possible.
 - **Not tested directly:** there is no unit test for `freePort`. The fix is test plumbing, and a test for it would only repeat what the suite already does on every run.
 - Tests: 470 passing, 0 failing (two full runs after the change; unchanged count).
+
+## Round 32 overnight build (2026-12-03): test fix: geo server tests moved to OS-assigned ports
+
+- **Why this item:** round 31 left `test/geo.test.js` on a random range (49000 to 50000), the same cause as the earlier flake. Its `startServer` was synchronous, so it could not await a free port, and a taken port could let `/healthz` answer from another test's server.
+- **Change** (test file only, no product code): `test/geo.test.js` gets the same `freePort()` helper as `test/accounts.test.js`. `startServer` still returns at once; the ports are picked inside `ready`, and `base` is set there. All callers already `await s.ready` before using `base`, so their code is unchanged.
+- **Not changed:** the layout, the product server and the other test files.
+- **Not tested directly:** `freePort` is a test helper, covered by every server test that runs.
+- Tests: 470 passing, 0 failing (three full runs after the change; unchanged count).
+
+**Still open (round 89 list):** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.

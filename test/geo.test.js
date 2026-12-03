@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import net from "node:net";
 import { fileURLToPath } from "node:url";
 import { createConjure, infinitumGeoEnabled } from "../client/conjure.mjs";
 import { annotate, geoEnabled, GeoDB, loadGeoDb, normalizeIp, resetGeoCache } from "../src/geo.js";
@@ -192,38 +193,54 @@ describe("geo fetch lock", () => {
   });
 });
 
-function startServer(extraEnv = {}) {
-  const port = 49000 + Math.floor(Math.random() * 1000) * 2;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "geo-srv-"));
-  const child = spawn(process.execPath, ["src/server.js"], {
-    cwd: root,
-    env: {
-      ...process.env,
-      ANTHROPIC_API_KEY: "",
-      CONJURE_MOCK: "1",
-      INFINITUM_GEO_ENABLED: "",
-      PORT: String(port),
-      PREVIEW_PORT: String(port + 1),
-      CONJURE_OUT: path.join(tmp, "out"),
-      CONJURE_DATA: path.join(tmp, "data"),
-      ...extraEnv,
-    },
-    stdio: ["ignore", "pipe", "pipe"],
+// The OS picks a free port, so parallel test files never race for the same number.
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
   });
+}
+
+// `base` is set once `ready` resolves (the ports are picked asynchronously).
+function startServer(extraEnv = {}) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "geo-srv-"));
+  let child = null;
   let log = "";
-  child.stdout.on("data", (d) => (log += d));
-  child.stderr.on("data", (d) => (log += d));
-  const base = `http://127.0.0.1:${port}`;
-  const ready = (async () => {
+  const server = { base: "", tmp, log: () => log, stop: () => child?.kill() };
+  server.ready = (async () => {
+    const port = await freePort();
+    const previewPort = await freePort();
+    server.base = `http://127.0.0.1:${port}`;
+    child = spawn(process.execPath, ["src/server.js"], {
+      cwd: root,
+      env: {
+        ...process.env,
+        ANTHROPIC_API_KEY: "",
+        CONJURE_MOCK: "1",
+        INFINITUM_GEO_ENABLED: "",
+        PORT: String(port),
+        PREVIEW_PORT: String(previewPort),
+        CONJURE_OUT: path.join(tmp, "out"),
+        CONJURE_DATA: path.join(tmp, "data"),
+        ...extraEnv,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    child.stdout.on("data", (d) => (log += d));
+    child.stderr.on("data", (d) => (log += d));
     for (let i = 0; i < 100; i++) {
       try {
-        if ((await fetch(`${base}/healthz`)).ok) return;
+        if ((await fetch(`${server.base}/healthz`)).ok) return;
       } catch {}
       await new Promise((r) => setTimeout(r, 50));
     }
     throw new Error(`server did not start:\n${log}`);
   })();
-  return { base, tmp, ready, log: () => log, stop: () => child.kill() };
+  return server;
 }
 
 describe("geo routing in the product server", () => {
