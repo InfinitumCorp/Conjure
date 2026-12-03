@@ -14,6 +14,15 @@ Conjure is not a consumer product. It is the model that runs inside Infinitum pr
 
 Data (product keys, forecasts, `usage.jsonl`) is kept in `CONJURE_DATA` (default `./conjure-data`; `/var/lib/conjure-data` on AWS), never under the preview folder.
 
+## Google free AI models (Gemini free tier, first)
+
+Set `GEMINI_API_KEY` (or `GOOGLE_API_KEY`), a Google AI Studio key from the project on theinfinitumcorp@gmail.com, on the server or as a Worker secret (`wrangler secret put GEMINI_API_KEY` in `deploy/cloudflare/llm-gateway`), and Google answers first for the forge loop, predictions and the llm-gateway. No key means no Google provider. Clients never hold the key.
+
+- **auto/best:** no model is hard-coded. The model list is fetched (cached ~6 h) and ranked: "best" is newest Pro, then Flash, then Gemma; "auto" (fast) is newest Flash-Lite, then Flash, then Gemma. Stable beats preview. Pin with `GEMINI_SMART_MODEL` / `GEMINI_FAST_MODEL`; `GEMINI_MODELS_JSON` is the fallback list if the list call fails.
+- **Failover:** on 429, 403, 404, 5xx or a timeout that model cools down (Retry-After honoured) and the next one is tried, then the existing providers (open-weight server, Workers AI, free fallbacks, Claude). `CONJURE_PROVIDER=claude` keeps Claude first.
+- **Russia:** the Gemini API does not serve Russia and Conjure does not route around that. A "User location is not supported" error cools Google down for an hour and the other providers answer.
+- **Privacy:** the Gemini free tier lets Google use prompts to improve its products. Do not send end-to-end-encrypted content or keys through it (Conjure already redacts credentials from forge prompts).
+
 ## How it works
 
 ```

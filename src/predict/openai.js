@@ -5,6 +5,7 @@
 
 import { parseJson } from "./vendor/conjure.ts";
 import { authHeaders } from "../llm-auth.js";
+import { sharedGoogle, GoogleUnavailable } from "../google-ai.js";
 
 const TIMEOUT_MS = Number(process.env.CONJURE_LLM_TIMEOUT_MS || 600_000);
 // "none" turns thinking off on reasoning models (qwen3, gpt-oss) so the token budget goes to the answer.
@@ -35,7 +36,18 @@ async function failure(res) {
   return Object.assign(new Error(message), { status: res.status });
 }
 
-async function chat({ baseUrl, model, apiKey, fetchImpl = fetch }, body) {
+async function chat({ baseUrl, model, apiKey, fetchImpl = fetch, google, tier = "fast" }, body) {
+  // Google's Gemini free tier (auto/best) first when GEMINI_API_KEY is set; the configured server is the fallback.
+  const g = google === undefined ? sharedGoogle(process.env) : google;
+  if (g?.available) {
+    try {
+      const out = await g.chat({ ...(REASONING ? { reasoning_effort: REASONING } : {}), ...body }, { tier });
+      return new Response(JSON.stringify(out), { status: 200, headers: { "content-type": "application/json" } });
+    } catch (err) {
+      if (!(err instanceof GoogleUnavailable)) throw err;
+      if (!baseUrl) return new Response(JSON.stringify({ error: { message: err.message } }), { status: 503 });
+    }
+  }
   return fetchImpl(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(await authHeaders(apiKey)), ...ACCESS },
@@ -111,7 +123,7 @@ export function openaiAsAnthropicFetch(cfg) {
       }
     }
     const tools = (req.tools ?? []).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
-    const res = await chat(cfg, { max_tokens: req.max_tokens, messages, ...(tools.length ? { tools } : {}) });
+    const res = await chat({ ...cfg, tier: "smart" }, { max_tokens: req.max_tokens, messages, ...(tools.length ? { tools } : {}) });
     if (!res.ok) throw await failure(res);
     const out = await res.json();
     const msg = out.choices?.[0]?.message ?? {};

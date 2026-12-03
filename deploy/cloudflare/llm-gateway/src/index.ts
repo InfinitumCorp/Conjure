@@ -21,10 +21,19 @@ interface Env {
   OPENROUTER_API_KEY?: string;
   /** "on" enables the no-account providers (OVHcloud, Pollinations, LLM7). Off by default: they may log prompts. */
   KEYLESS_FALLBACKS?: string;
+  /** Google AI Studio key (Gemini API free tier, theinfinitumcorp@gmail.com project). When set, Google answers first. */
+  GEMINI_API_KEY?: string;
+  GOOGLE_API_KEY?: string;
+  GEMINI_SMART_MODEL?: string;
+  GEMINI_FAST_MODEL?: string;
+  GEMINI_MODELS_JSON?: string;
 }
 
 import { budgetedAI, FreeAllowanceUsed } from "./ai-budget.js";
 import { configured, fallback, summary } from "./providers.js";
+import { GoogleRouter, GoogleUnavailable, googleKey } from "./google-ai.js";
+
+let google: GoogleRouter | undefined;
 
 const day = () => new Date().toISOString().slice(0, 10);
 
@@ -119,6 +128,21 @@ export default {
     const input: Record<string, unknown> = { messages, max_tokens: maxTokens };
     if (Array.isArray(body.tools) && body.tools.length) input.tools = body.tools;
     if (typeof body.temperature === "number") input.temperature = body.temperature;
+
+    // Google's Gemini free tier (auto/best) first, when its key is set. It has its own quota, so it
+    // never touches the Workers AI neuron ledger; any failure falls through to Workers AI below.
+    if (googleKey(env as any)) {
+      google ??= new GoogleRouter({ env: env as any });
+      try {
+        const out = await google.chat(
+          { messages, max_tokens: maxTokens, ...(input.tools ? { tools: input.tools } : {}), ...(typeof body.temperature === "number" ? { temperature: body.temperature } : {}), ...(typeof body.reasoning_effort === "string" ? { reasoning_effort: body.reasoning_effort } : {}) },
+          { tier: "smart" },
+        );
+        return json(out, 200, { "x-conjure-provider": "google" });
+      } catch (err) {
+        if (!(err instanceof GoogleUnavailable)) throw err;
+      }
+    }
 
     // Every call goes through the account-wide ledger (shared with the other Workers that use Workers AI).
     const ai = budgetedAI(env.AI, ctx.exports.Budget, { limit, waitUntil: (p) => ctx.waitUntil(p) });

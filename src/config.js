@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { googleKey } from "./google-ai.js";
 import { ClaudeProvider, MockProvider, OpenWeightsProvider, DEFAULT_MODEL } from "./providers.js";
 
 // Load the project's .env (if present) so credentials can live in a git-ignored file.
@@ -23,7 +24,7 @@ export function openWeightsConfigured() {
 export const mockMode = () => process.env.CONJURE_MOCK === "1";
 
 /** A real model is configured: Claude credentials or an open-weight server. */
-export const liveModelConfigured = () => hasCredentials() || openWeightsConfigured() || process.env.CONJURE_PROVIDER === "open-weights";
+export const liveModelConfigured = () => hasCredentials() || Boolean(googleKey(process.env)) || openWeightsConfigured() || process.env.CONJURE_PROVIDER === "open-weights";
 
 export class NoLiveModelError extends Error {
   constructor() {
@@ -37,15 +38,19 @@ export function makeProvider({ mock, model, flaw, delayMs } = {}) {
   const forcedOpenWeights = process.env.CONJURE_PROVIDER === "open-weights";
   if (mock === true || mockMode()) return new MockProvider({ flaw, delayMs });
   if (!liveModelConfigured()) throw new NoLiveModelError();
-  if (!hasCredentials() || forcedOpenWeights) {
-    return new OpenWeightsProvider({ model: model || process.env.CONJURE_OPEN_WEIGHTS_MODEL });
-  }
-  return new ClaudeProvider({
+  const claude = () => new ClaudeProvider({
     model: model || process.env.CONJURE_MODEL || DEFAULT_MODEL,
     fallbacks: process.env.CONJURE_FALLBACKS !== "0",
     timeoutMs: intEnv("CONJURE_TIMEOUT_MS", 1),
     maxRetries: intEnv("CONJURE_MAX_RETRIES", 0) ?? 3,
   });
+  const googleFirst = Boolean(googleKey(process.env)) && process.env.CONJURE_PROVIDER !== "claude";
+  if (!hasCredentials() || forcedOpenWeights || googleFirst) {
+    // Google's free Gemini (auto/best) first when GEMINI_API_KEY is set; then the open-weight
+    // server, then Claude when credentials exist. CONJURE_PROVIDER=claude keeps Claude first.
+    return new OpenWeightsProvider({ model: model || process.env.CONJURE_OPEN_WEIGHTS_MODEL, next: hasCredentials() && !forcedOpenWeights ? claude() : undefined });
+  }
+  return claude();
 }
 
 /** Reads an integer setting from the environment; undefined when unset. */
