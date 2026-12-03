@@ -978,3 +978,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Account-deletion race (round 27), residual case re-read:** `POST /api/conjure` (`src/server.js`, around line 779) calls `fs.mkdir(spaceDir(space))` before `runJob`, and that await has no deletion check. If a deletion finishes while the mkdir is in flight, the folder is recreated empty. `runJob` then refuses with 409 (its `deletingSpaces` and `isActive` checks), so no build file can be written. The leftover is an empty folder for the same space id, which a later sign-in with the same Cumulus ID would reuse. Nothing user-visible, so no change: a guard before the mkdir would narrow the window but cannot be tested deterministically, and the residual is harmless.
 - **Not changed, and why:** the round 89 open list is unchanged (items 1 to 9). Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.
 - Tests: 470 passing, 0 failing (unchanged).
+
+## Round 30 overnight build (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 470 passing, 0 failing, no hang.
+- **Brief top priority (Cognito):** still no Cognito sign-in path; `test/cognito-removed.test.js` guards it.
+- **Sign-in and body handling re-read:** `src/cid.js` (state check, PKCE S256 verifier, sealed pending cookie with expiry, `safeNext` open-redirect guard) and `src/body.js` (JSON `null` refused, 413 on oversize). No defect found.
+- **Residual re-checked (round 29):** `POST /api/conjure` still calls `fs.mkdir(spaceDir(space))` (`src/server.js` line 779) before `runJob`. The only effect of the in-flight race is an empty folder for the same space id. `runJob` refuses the build with 409, and no build file can be written there, so it is not changed.
+- **Not changed, and why:** the open list is the same as round 89 (items 1 to 9). Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo. No unblocked item could be built and verified offline in this round.
+- Tests: 470 passing, 0 failing (unchanged).
