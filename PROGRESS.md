@@ -294,6 +294,21 @@ Source: `STORE-LAUNCH-RULES.md` section 2 (Apple 5.1.1(v), Google Play account-d
 - Cumulus ID `provider=google|apple` hint and the direct Google and Apple buttons: those are in infinitum-nexus, outside this repo.
 - **Store consent gate (section 5, for William's decision):** this repo has no HRVST collection code; `hrvst` appears only as a product slug in `src/access.js` (`KNOWN_PRODUCTS`) and its keys call the `/v1` API. Nothing here needs an HRVST consent gate. What does need a store disclosure: Amplitude page views and sessions (web and Android), and the Cumulus ID account. AdMob/UMP and ATT apply only if `android/src/com/conjure/app/AdsConfig.java` serves ads with a real unit ID; check that before the review. Nothing was changed for this.
 
+## Round 35 (2026-12-03): store launch, Play data-safety doc
+
+Source: `STORE-LAUNCH-RULES.md` section 3 ("keep a `docs/play-data-safety.md` that matches the code exactly"). This was the next store item that needs no decision, because it only records what the code does today.
+
+- **`docs/play-data-safety.md`** (new): the Play Console data-safety answers, built from the Android sources (`MainActivity.java`, `ConjureApp.java`, `AdsConfig.java`, `AndroidManifest.xml`) and the server (`src/access.js`, `src/cid.js`, `src/search/index.js`, the deletion route in `src/server.js`).
+  - Covers: the two permissions; targetSdk 35; the Amplitude analytics set (sessions, app lifecycles, screen views; the rest off); the account data stored server side (name, which may be the email address; the Cumulus ID reference; build count and plan); user content sent to the model and search providers; ads off; deletion (the web page and the endpoint, and what they do not delete).
+- **`test/play-data-safety.test.js`** (new, 10 tests): fails if the doc's permission list stops matching the manifest, if a location, contacts, camera, microphone, storage or ad-ID permission appears, if targetSdk drops below 35, if the Amplitude autocapture set changes, if `setUserId` is added, if `ADS_ENABLED` becomes true without updating the doc, or if the deletion route or the search gating the doc describes changes.
+- **No source or UI change.** The deletion page does not mention analytics; the doc says so and lists the copy change as an open item rather than editing user-facing text.
+- **Found while writing the doc (not fixed, both need a decision):**
+  - `android/AndroidManifest.xml` sets `usesCleartextTraffic="true"` and `config.xml` points at `http://localhost:4317/`. A release build must use an https host and drop cleartext.
+  - The Android app has no in-app Delete account control. The web page is the only deletion route for now.
+- Tests: 406 passing, 0 failing (was 396; 10 new).
+
+**Still open (unchanged):** the in-app Delete account control; the store consent gate for section 5 (William's decision); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the Amplitude SDK identifier check before submission (see the doc's open items).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
