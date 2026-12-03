@@ -689,3 +689,10 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **MILESTONES.md:** the remaining ⬜ and 🔨 items are the live M5 markdown re-run and the M7 items. Both need credentials or a live environment. The one-click Vercel deploy needs the Vercel connector authorized.
 - **Not changed, and why:** no open item can be built and verified offline without a decision from William or outside access. These are: the Android App Bundle (needs a Gradle or bundletool decision); a native Android Delete account and Settings/About privacy control (needs a layout decision, which the brief rules out); retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check; and the eight untranslated locales (`scripts/translate.ts` in infinitum-nexus).
 - Tests: 458 passing, 0 failing (unchanged).
+
+## Round 74 (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the clean tree (`3caac87`, branch `feat/conjure-build-2026-12-03`): 458 passing, 0 failing, no hang.
+- **Brief's top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path. `src/` has no `password` or PIN sign-in code; the only match is the URL credential check in `src/search/crawl.js`, which refuses URLs carrying a username or password.
+- **Not changed, and why:** the open items are the same as round 73 and each needs a decision from William or access outside this repo (listed in round 73). This round did not re-read any route, so it adds no new finding.
+- Tests: 458 passing, 0 failing (unchanged).
