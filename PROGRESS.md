@@ -779,3 +779,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **README** test count updated to 463 (it said 458, which was stale after round 84).
 - **Not changed:** every other open item is the same as round 84 and still needs William's decision or access outside this repo.
 - Tests: 463 passing, 0 failing (was 461; 2 new).
+
+## Round 86 (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the committed tree (`c8589ab`, branch `feat/conjure-build-2026-12-03`): 463 passing, 0 failing.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path; `test/cognito-removed.test.js` guards it.
+- **Brief CSP (round 45):** the report-only policy in `src/server.js` (`HTML_CSP_REPORT_ONLY`) has `connect-src` set to `'self'` plus the two Amplitude hosts only. No change needed.
+- **Not changed, and why:** every open item still needs William's decision or access outside this repo (listed in round 83): the in-app Delete account control and Settings/About placement, retention periods, the release host and cleartext traffic, the store consent gate, the AdMob ID check, the Cumulus ID `provider` hint, the `ACCESS_NETWORK_STATE` check, and the eight untranslated locales. No unblocked item could be built and verified offline, so this round adds only this log entry.
+- Tests: 463 passing, 0 failing (unchanged).
