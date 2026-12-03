@@ -9,6 +9,7 @@ import { createSimulation, step, writeReport, interview, estimateCalls, claudeCo
 import { mockComplete, mockReportFetch } from "./mock.js";
 import { openaiComplete, openaiAsAnthropicFetch } from "./openai.js";
 import { mockMode } from "../config.js";
+import { limitFromEnv } from "../timeout-signal.js";
 
 const MAX_QUESTION = 500;
 const MAX_CONTEXT = 30000;
@@ -78,7 +79,7 @@ export function publicView(rec, { full = false } = {}) {
 }
 
 export class PredictionService extends EventEmitter {
-  constructor({ dir, concurrency = Number(process.env.CONJURE_PREDICT_CONCURRENCY || 2), delayMs = 0, onFinish, research } = {}) {
+  constructor({ dir, concurrency = limitFromEnv(process.env.CONJURE_PREDICT_CONCURRENCY, 2), delayMs = 0, onFinish, research } = {}) {
     super();
     this.setMaxListeners(200);
     this.dir = dir;

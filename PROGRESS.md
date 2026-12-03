@@ -1536,3 +1536,15 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Test** (`test/accounts.test.js`, 1 new in "deleting an account"): the deletion page's link returns to `/account/delete` after the fake issuer's callback; an outside `next` (`https://evil.example/`) falls back to `/`.
 - **Not changed:** the `/login` page (no visible change). The eight untranslated locales and the round 89 items 1 to 7 are unchanged; they need William's decisions.
 - Tests: 491 passing, 0 failing (was 490; 1 new). README test line updated to 491.
+
+## Round 12 overnight build (2026-12-03): fix: a bad env value stopped prediction runs or aborted every model call
+
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The round 89 open items are unchanged and still need William's decisions or work in another repo.
+- **Bugs** (env values read without a check):
+  - `CONJURE_PREDICT_CONCURRENCY=two` (or any non-number) gave a queue concurrency of NaN in `src/predict/service.js`. `running < NaN` is never true, so queued prediction runs never started.
+  - `CONJURE_LLM_TIMEOUT_MS=10m` (or `0`) in `src/predict/openai.js` gave `AbortSignal.timeout(NaN)` / `(0)`, which fires at once, so every open-weights model call aborted immediately.
+- **Fix:** `limitFromEnv(value, fallback)` in `src/timeout-signal.js` keeps a positive whole number and falls back to the default otherwise. Both call sites use it. Good values behave as before.
+- **Tests** (`test/timeout-signal-env.test.js`, new, 3 tests): the helper's accepted and refused values; a bad `CONJURE_LLM_TIMEOUT_MS` (fresh module load) still completes a model call; a bad `CONJURE_PREDICT_CONCURRENCY` falls back to 2 and a good one is read.
+- **Confirmed before the fix:** the new test file failed to load with the helper missing; the old constructor and timeout expressions produce NaN and zero as described above.
+- **Not changed:** other env numbers (`PORT`, `CONJURE_MOCK_DELAY`, `CONJURE_MAX_JOBS`) already fall back or fail loudly. The `Math.max(1, concurrency)` path with a fractional explicit argument is left as it was.
+- Tests: 494 passing, 0 failing (was 491; 3 new). README test line updated to 494.

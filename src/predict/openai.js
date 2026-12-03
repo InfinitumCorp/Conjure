@@ -5,9 +5,9 @@
 
 import { parseJson } from "./vendor/conjure.ts";
 import { authHeaders } from "../llm-auth.js";
-import { boundedSignal } from "../timeout-signal.js";
+import { boundedSignal, limitFromEnv } from "../timeout-signal.js";
 
-const TIMEOUT_MS = Number(process.env.CONJURE_LLM_TIMEOUT_MS || 600_000);
+const TIMEOUT_MS = limitFromEnv(process.env.CONJURE_LLM_TIMEOUT_MS, 600_000);
 // "none" turns thinking off on reasoning models (qwen3, gpt-oss) so the token budget goes to the answer.
 const REASONING = process.env.CONJURE_LLM_REASONING || "";
 // With thinking on, the model reasons before it answers and that reasoning counts against

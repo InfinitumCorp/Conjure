@@ -11,3 +11,16 @@ export function boundedSignal(ms, signal) {
   const timeout = AbortSignal.timeout(ms);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
+
+/**
+ * A positive whole number from an environment value, or `fallback`. A bad value (text, 0, a negative
+ * number, NaN) must not reach a timer: AbortSignal.timeout(NaN) fires at once, and a concurrency of
+ * NaN never lets a queued run start.
+ * @param {unknown} value  the raw env string (or undefined)
+ * @param {number} fallback
+ * @returns {number}
+ */
+export function limitFromEnv(value, fallback) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
