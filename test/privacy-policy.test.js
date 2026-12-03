@@ -30,6 +30,12 @@ describe("the privacy policy is public and linked", () => {
     assert.match(deletePage, /href="\/privacy"/);
   });
 
+  test("the deletion page says Amplitude events already sent are not deleted, as the policy does", () => {
+    assert.match(deletePage, /Amplitude/);
+    assert.match(deletePage, /not deleted by this step/);
+    assert.match(policy, /Analytics events already sent to Amplitude are held by Amplitude under its own settings/);
+  });
+
   test("the policy links to the deletion page and to the contact address", () => {
     assert.match(policy, /href="\/account\/delete"/);
     assert.match(policy, /mailto:info@infinitumcorporation\.ai/);

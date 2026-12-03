@@ -63,7 +63,7 @@ Ads: off. When ads are switched on, this file must be updated first: declare adv
 
 - **Web deletion page**: `GET /account/delete` (`public/account-delete.html`) explains what is deleted. Users can use it from a browser. Google Play needs this public URL in the Console; set it to `https://<product host>/account/delete` once the release host is known.
 - **Endpoint**: `POST /api/account/delete` (`src/server.js`) requires `{"confirm":"DELETE"}`. It refuses while a build is running (409). On success it removes the account's build folder, its record, its monthly count and its plan cache entry, and clears the session cookies (`AccessStore.deleteUser`, `src/access.js`).
-- **Not deleted by that endpoint**: the Cumulus ID itself (it is held by Cumulus, outside this app) and the Amplitude analytics events already sent (held by Amplitude under its retention settings). The deletion page names the Cumulus ID exception but does not mention analytics yet; see open items.
+- **Not deleted by that endpoint**: the Cumulus ID itself (it is held by Cumulus, outside this app) and the Amplitude analytics events already sent (held by Amplitude under its retention settings). The deletion page names the Cumulus ID exception and the Amplitude exception.
 - **In-app control**: the Android app has no in-app **Delete account** button yet. Google Play requires an account-deletion path that a user can reach; the web page above is the path until the in-app control is added. This is an open item (see below).
 
 Data safety answer to give for deletion: **Yes, users can request deletion** of their account data, with the web URL above. Data is retained in the case of Amplitude analytics as stated above.
@@ -78,4 +78,4 @@ No location, contacts, photos, microphone, camera, health, financial data, or ad
 2. **In-app Delete account** under Settings or Account in the Android app (store rules section 2). Until it exists, the web deletion URL is the declared route.
 3. **HRVST consent (decision pending from William)**: this repository has no HRVST collection code, so nothing here needs an HRVST consent gate. Store rules section 5 still applies to any build that ships HRVST.
 4. **Amplitude SDK identifiers**: confirm in the Amplitude SDK version actually vendored which device and session identifiers it stores, and match the Console answer to that.
-5. **Deletion page wording**: `public/account-delete.html` should also say that Amplitude analytics events already sent are not deleted by the endpoint. It is not changed in this round because the page text is user-facing copy.
+5. ~~**Deletion page wording**~~: done in round 38. `public/account-delete.html` now says that Amplitude analytics events already sent are not deleted by that step, matching the policy.

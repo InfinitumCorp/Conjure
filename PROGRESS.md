@@ -339,6 +339,17 @@ Source: `STORE-LAUNCH-RULES.md` section 3 ("every app links its privacy policy .
 - **Deletion page wording** (data-safety open item 5) still does not mention that Amplitude events already sent are not deleted. The policy says it, so the two pages now differ until the deletion page copy is updated.
 - The in-app Delete account control, the release server host, and the store consent gate (section 5) are unchanged from round 35.
 
+## Round 38 (2026-12-03): store launch, deletion page names Amplitude
+
+Source: open item 5 in `docs/play-data-safety.md` and the round 37 note. The deletion page did not say that Amplitude events already sent are kept, while the privacy policy did, so the two pages differed.
+
+- **`public/account-delete.html`**: one sentence added to the opening paragraph. It says analytics events already sent to Amplitude are held by Amplitude under its own settings and are not deleted by this step. Wording only; the layout, buttons and branding are unchanged.
+- **`docs/play-data-safety.md`**: open item 5 marked done; the deletion section no longer lists it as open.
+- **Test** (`test/privacy-policy.test.js`): the deletion page must name Amplitude and "not deleted by this step", and the policy must keep its matching sentence, so the two pages cannot drift apart again.
+- Tests: 420 passing, 0 failing (was 419; 1 new).
+
+**Still open:** the in-app Delete account control (needs a placement decision that does not change the layout); the Android privacy link in Settings or About; retention periods (William's decision); the release host and cleartext traffic; the store consent gate (section 5); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
