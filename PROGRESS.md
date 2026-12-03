@@ -1006,3 +1006,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - Tests: 470 passing, 0 failing (three full runs after the change; unchanged count).
 
 **Still open (round 89 list):** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.
+
+## Round 33 overnight build (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree before this round): 470 passing, 0 failing, no hang.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path in shipped files; `test/cognito-removed.test.js` guards it.
+- **Store rules re-read** (`STORE-LAUNCH-RULES.md` sections 0 to 5) against the round 89 list. Items 1 to 7 are William's decisions (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and privacy link placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo. Nothing in the list can be finished and verified offline without inventing a value, changing the Android layout, or touching another repo.
+- **Residual account-deletion gap (round 29) re-read:** an empty folder can still be left by a deletion that finishes during the `fs.mkdir` in `POST /api/conjure`. Moving the mkdir after the job registration would change the build path's ordering, which the round 27 guarantee depends on. It was not changed in an unattended round; it needs a deliberate refactor with a test hook.
+- **Not changed, and why:** no unblocked item could be built and verified offline in one small increment. This round adds only this entry.
+- Tests: 470 passing, 0 failing (unchanged).
