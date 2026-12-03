@@ -1397,3 +1397,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Still open, unchanged from round 89:** items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
 - **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 474 passing, 0 failing (unchanged).
+
+## Round 81 overnight build (2026-12-03): fix: `conjure list` stopped on a non-number cost
+
+- **Bug:** `src/cli.js` `list` formatted every manifest's cost with `m.costUsd.toFixed(4)` whenever `costUsd` was not `null`. Conjure always writes a number, but a hand-edited `conjure.json` with `"costUsd": "0.5"` made `toFixed` throw outside the per-folder `try`, so the whole list crashed with a TypeError and no deliverable was shown.
+- **Reproduced first:** a new test in `test/cli.test.js` (`a hand-edited cost that is not a number ...`) failed with `m.costUsd.toFixed is not a function`.
+- **Fix:** the cost is shown only when `typeof m.costUsd === "number"`. Other rows are unchanged, and a row with a bad cost still lists its intent and marks.
+- README test line updated to 475.
+- Tests: 475 passing, 0 failing (was 474; 1 new).
+- Open items unchanged from round 80: they still need William's decisions or services outside this clone.
