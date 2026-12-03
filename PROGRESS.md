@@ -1131,3 +1131,13 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Round 89 list:** items 1 to 7 still need William's decision (release host and cleartext, consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus, outside this repo.
 - **Not changed, and why:** no item can be finished and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 48 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 471 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** unchanged; `test/cognito-removed.test.js` guards it.
+- **Crash path re-checked:** every async route runs inside `guardRequests` (`src/guard.js`), so a throw answers 500 and does not exit the process. The round 55 `null`-body crash is covered by `readJson` and its callers.
+- **Route error mapping re-checked:** the interview route maps an unknown agent (`ConjureError("No such agent")`, the same class as `PredictError`) to 400, and a non-object body reads as `undefined` fields rather than throwing. The forecast create route maps `PredictError` to 400. No defect found.
+- **Still open (unchanged from round 47):** items 1 to 7 need William's decision or access outside this repo; items 8 and 9 are in infinitum-nexus.
+- **Not changed, and why:** no unblocked item with a verifiable offline fix. This round adds only this entry.
+- Tests: 471 passing, 0 failing (unchanged).
