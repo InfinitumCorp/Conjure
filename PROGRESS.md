@@ -452,6 +452,14 @@ Source: `BRIEF-conjure-12h.md`: "CSP may only add https://api2.amplitude.com and
 - **Still open, all needing a decision or outside access:** the Android in-app Delete account control and its placement; the Android privacy link in Settings or About; retention periods; the release host and cleartext traffic; the store consent gate (section 5); the ad unit ID confirmation; `ACCESS_NETWORK_STATE` removal; the Android App Bundle; the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus, outside this repo); and the `id.cumuluscloud.app/id/bar.js` connect-src question from round 45, which needs a browser check and William's OK.
 - Tests: 428 passing, 0 failing (run before this entry).
 
+## Round 47 (2026-12-03): sweep for the next item, one open check could not run
+
+- **No code changed.** Baseline before any edit: `npm test` 428 passing, 0 failing, on a clean tree.
+- **Checked the one open item that might be settled offline: whether `ACCESS_NETWORK_STATE` is needed.** `scripts/fetch-deps.sh` pins the Amplitude Android SDK (`analytics-android` 1.37.1). Its manifest decides whether the permission is required. The archive is not in `android/.deps/`, and downloading it was refused in this session (it needs approval). So the question is still open. To settle it, run `android/scripts/fetch-deps.sh` on a machine with network access, then read `AndroidManifest.xml` inside `analytics-android-1.37.1.aar` for `ACCESS_NETWORK_STATE`. If the SDK declares it, keep the permission and say so in the data-safety doc; if not, removal can be considered.
+- **Checked `id.cumuluscloud.app/id/bar.js` (round 45):** the file is remote and is not in this repo, so its outbound calls cannot be checked offline. `public/account-bar.js` is the local script and only calls `/api/me`, so it does not add a connect-src host.
+- Other open items are unchanged from round 46 and still need a decision or outside access.
+- Tests: 428 passing, 0 failing (before and after this entry).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
