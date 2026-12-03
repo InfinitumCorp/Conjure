@@ -1123,3 +1123,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
 - **Not changed, and why:** no unblocked item in the repo. Adding the Android Delete account or privacy link would change the Android layout, and the untranslated locales are generated in another repo, so neither was attempted. This round adds only this entry.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 47 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `3591b6e`): 471 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** unchanged; guarded by `test/cognito-removed.test.js`.
+- **Round 89 list:** items 1 to 7 still need William's decision (release host and cleartext, consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus, outside this repo.
+- **Not changed, and why:** no item can be finished and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 471 passing, 0 failing (unchanged).
