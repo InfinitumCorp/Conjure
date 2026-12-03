@@ -420,6 +420,12 @@ Source: `STORE-LAUNCH-RULES.md` section 4 ("Declare only the permissions actuall
 
 **Still open (unchanged from round 42):** the Android in-app Delete account control and its placement; the Android privacy link in Settings or About; retention periods; the release host and cleartext traffic; the store consent gate (section 5); the ad unit ID confirmation; `ACCESS_NETWORK_STATE` removal; the Android App Bundle; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
 
+## Round 44 (2026-12-03): README test count was stale
+
+- **README** (`README.md`): the "Run it" block said `npm test` runs 377 tests. Round 26 set it to 377, and rounds 34 to 43 added 50 more. `npm test` now reports 427, so the line says 427. No code changed.
+- Checked the store items again against this log and `STORE-LAUNCH-RULES.md`. Nothing new can be built without a decision or outside access: the Android Delete account control and Android privacy link (both need a Settings or About screen, which the brief rules out), retention periods, the release host and cleartext traffic, the HRVST consent gate, the ad unit IDs, `ACCESS_NETWORK_STATE`, the Android App Bundle, and the Cumulus ID `provider` hint (infinitum-nexus, outside this repo).
+- Tests: 427 passing, 0 failing (run before and after the edit).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
