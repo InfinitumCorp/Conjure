@@ -524,6 +524,15 @@ Source: the brief's "add or extend tests for what you change" and the open sweep
 - Tests: 444 passing, 0 failing (was 442; 2 new). README test count updated to 444.
 - **Not checked:** the other async handlers were not audited for field reads outside a `readJson` caller; no live server was run.
 
+## Round 56 (2026-12-03): store launch section 0, Amazon Cognito removal checked and locked by a test
+
+Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LAUNCH-RULES.md` section 0.
+
+- **Audit:** searched every text file in the repo (except `node_modules`) for `cognito`, any case. Shipped code, settings, `.env.example`, `package.json` and its lock, the Android project, docs and deploy files contain no Cognito sign-in path, button, provider entry, `COGNITO_*` setting, Amplify or Cognito SDK dependency. The only mention is `test/cid.test.js`, where `parseProviders` is checked to drop a `cognito` entry. So the removal was already done in the committed code; this log had not recorded it.
+- **Test** (`test/cognito-removed.test.js`, new, 2 tests): the first fails if `cognito` appears in any shipped file (`src`, `client`, `public`, `android`, `deploy`, `docs`, `scripts`, `eval`, and the top-level docs, env example and manifests; tests are not scanned). The second checks that `parseProviders` offers no Cognito entry in any shape. Both pass when run on their own.
+- **Not run in full this round.** The working tree has uncommitted edits that were not made in this round: `src/guard.js` and `test/guard.test.js` drop `GuessGuard` and `clientIp` (the sign-in guessing lockout), and `src/server.js` is changed to wrap its handlers with `guardRequests` but still imports `GuessGuard` and `clientIp`. Result: `node -e "import('./src/server.js')"` fails with "does not provide an export named 'GuessGuard'", and `test/server.test.js` hangs until Node gives up, so `npm test` cannot finish on this tree. `test/guard.test.js` passes on its own (5 tests). Those edits were left as they are and are not in this commit. Whoever owns them needs to keep the lockout exports or update the `server.js` import before a full `npm test` can be trusted.
+- **README test count not changed.** It still says 444 (round 55). The full count is unknown until the working tree imports again, so the new tests are not counted there yet.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
