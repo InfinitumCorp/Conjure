@@ -550,6 +550,19 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - README test count updated to 451 (it said 444, which was stale).
 - **Not done:** no new behaviour, and no test was added for the server wiring beyond the existing server tests, which cover the lockout through HTTP.
 
+## Round 59 (2026-12-03): store launch audit; baseline green, no product change
+
+- **Baseline:** `npm test` on the committed tree (branch `feat/conjure-build-2026-12-03`, clean before this round): 451 passing, 0 failing, no hang.
+- **Store-rules audit (`STORE-LAUNCH-RULES.md`), checked against the code:**
+  - Section 0 (Cognito): still no Cognito sign-in path; `test/cognito-removed.test.js` guards it.
+  - Section 1 (sign-in): the `/login` page already names Google and Apple from `socialProviders()` (`src/cid.js`, which reads `GET <issuer>/api/auth/providers`), so nothing is hard-coded. The direct Google and Apple buttons still wait on the Cumulus ID `provider` hint (infinitum-nexus, outside this repo).
+  - Section 2 (deletion): the in-app "Delete account" links (`public/index.html`, `public/dashboard.html`) and the web page `/account/delete` (`public/account-delete.html`, `POST /api/account/delete`) exist.
+  - Section 3 (privacy): `docs/play-data-safety.md` exists and is tested. There is no iOS target in this repo, so no `PrivacyInfo.xcprivacy` applies here.
+  - Section 4 (platform): `android/AndroidManifest.xml` has `targetSdkVersion="35"`. The Android build is `android/build.sh` (aapt2, javac, d8, apksigner), which writes an APK, not an App Bundle. The brief's "bundleRelease" step needs Gradle or bundletool, and neither is in this repo, so it stays open.
+  - Section 5 (HRVST consent gate): still a William decision. No code changed.
+- **Not done, and why:** the open items in the rounds above all need a decision from William or access outside this repo (listed in round 48 and round 58). This round found no unblocked item that could be built and tested offline in one small increment. Ads stay off (`AdsConfig.ADS_ENABLED = false`), so the UMP consent work is not needed yet.
+- **Open for the next round:** the Android App Bundle (needs a build-tool decision); the test for the `guardRequests` wiring in `src/server.js` (round 58 noted it, and it needs a way to force a handler throw, such as a test-only route or a seam in `server.js`).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
