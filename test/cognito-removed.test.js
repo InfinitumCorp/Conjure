@@ -1,7 +1,9 @@
 // Store launch rules, section 0: no product signs anyone in with Amazon Cognito. This test keeps the
 // repo that way. It fails if "cognito" (any case) appears in shipped code, settings, docs, the Android
-// project, or the dependency manifests. The only allowed mention is the provider filter in test/cid.test.js,
+// project, or the dependency manifests. It also fails on the other routes back in: the Amplify auth SDK
+// and "sign in with Amazon" wording. The only allowed mention is the provider filter in test/cid.test.js,
 // which checks that Cognito is dropped from the sign-in list, and that file is outside the scanned roots.
+const BANNED = /cognito|amplify|(sign|log)[ -]?in with amazon|continue with amazon/i;
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -42,15 +44,24 @@ function shippedFiles() {
   return out;
 }
 
-test("no shipped file mentions Amazon Cognito", () => {
+test("no shipped file mentions Amazon Cognito, Amplify auth or Sign in with Amazon", () => {
   const files = shippedFiles();
   assert.ok(files.length > 20, `expected to scan the repo, found ${files.length} files`);
   const hits = [];
   for (const f of files) {
     const text = fs.readFileSync(f, "utf8");
-    if (/cognito/i.test(text)) hits.push(path.relative(ROOT, f));
+    if (BANNED.test(text)) hits.push(path.relative(ROOT, f));
   }
   assert.deepEqual(hits, [], "Cognito sign-in must be removed (STORE-LAUNCH-RULES.md section 0)");
+});
+
+test("the banned pattern catches the Cognito and Amazon routes it is meant to stop", () => {
+  for (const s of ["aws-amplify", "Amplify.configure", "Sign in with Amazon", "log-in with Amazon", "Continue with Amazon", "cognito"]) {
+    assert.ok(BANNED.test(s), `expected ${s} to be refused`);
+  }
+  for (const s of ["Sign in with Cumulus ID", "Continue with Google", "Amplitude sessions", "amazon.com/s3"]) {
+    assert.ok(!BANNED.test(s), `expected ${s} to be allowed`);
+  }
 });
 
 test("the sign-in provider list offers Cognito to nobody", () => {

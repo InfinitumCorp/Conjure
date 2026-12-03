@@ -612,6 +612,19 @@ Source: round 59's open item (the `guardRequests` wiring in `src/server.js` had 
 - **Still open:** unchanged from round 61. The Android App Bundle (needs a build-tool decision); the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check.
 - Tests: 454 passing, 0 failing (unchanged).
 
+## Round 66 (2026-12-03): store launch section 0, Cognito guard widened to Amplify and Amazon sign-in
+
+Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LAUNCH-RULES.md` section 0. Round 56 removed nothing new; it found the removal already in the committed code and locked it with a test.
+
+- **Re-audit:** the repo has no Cognito sign-in path. Searched for `amplify`, `user pool`, `amazoncognito`, `cognito-idp`, `COGNITO_`, `aws-amplify`, `@aws-sdk/client-cognito`, and "sign in / continue / login with Amazon" outside `node_modules`. The only hits are in `PROGRESS.md` (the log itself) and in the two Cognito test files.
+- **Gap found:** `test/cognito-removed.test.js` matched only the word "cognito". An Amplify auth integration (`aws-amplify`) or a "Continue with Amazon" button would have passed it.
+- **Test change** (`test/cognito-removed.test.js`, no source change): the scan now also fails on `amplify` and on "sign in / log in / continue with Amazon", in any case. A new test checks the pattern refuses those strings and allows `Sign in with Cumulus ID`, `Continue with Google`, `Amplitude sessions` and `amazon.com/s3`. The last one keeps unrelated AWS use (S3, SES) allowed, as section 0 asks.
+- **Not changed:** any shipped file. `package.json` and the lock file have no Amplify or Cognito dependency.
+- **README** test count updated to 455.
+- Tests: 455 passing, 0 failing (was 454; 1 new).
+
+**Still open (unchanged from round 65):** the Android App Bundle (needs a build-tool decision); the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
