@@ -211,6 +211,18 @@ test("tool calls the server left as <tool_call> text are still run (Qwen/Hermes 
   assert.equal(out.content.some((b) => b.type === "text"), false);
 });
 
+test("<tool_call> text with a bare \\u (Windows path, regex) still runs; a real \\u escape still decodes", async () => {
+  // `\users` is not a JSON escape (no four hex digits after \u), so it must be read as a literal backslash, not fail the whole call.
+  const raw = '<tool_call>{"name": "write_file", "arguments": {"path": "C:\\users\\data\\x.txt", "contents": "caf\\u00e9 \\user"}}</tool_call>';
+  const { p } = make({}, () => ({ choices: [{ message: { content: raw } }] }));
+  const out = await p.turn({ system: "s", messages: [{ role: "user", content: "go" }], tools: [{ name: "write_file", description: "", input_schema: {} }] });
+  const uses = out.content.filter((b) => b.type === "tool_use");
+  assert.equal(out.stop_reason, "tool_use");
+  assert.equal(uses.length, 1);
+  assert.equal(uses[0].input.path, "C:\\users\\data\\x.txt");
+  assert.equal(uses[0].input.contents, "café \\user");
+});
+
 test("<tool_call> text is left alone when no tools were offered", async () => {
   const raw = '<tool_call>{"name": "finish", "arguments": {}}</tool_call>';
   const { p } = make({}, () => ({ choices: [{ message: { content: raw } }] }));

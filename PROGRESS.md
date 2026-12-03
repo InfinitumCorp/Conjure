@@ -225,6 +225,16 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - Brief items not present in this repo, so not checked: Amplitude setup and the CSP `connect-src` hosts. There is no Amplitude code in `src/`, `client/`, `public/` or `android/`.
   - Tests: 377 passing, 0 failing (unchanged, run before this entry).
 
+## Round 28 (2026-12-03)
+
+- **Fix: a `<tool_call>` block with a bare `\u` was silently dropped** (`src/providers.js` `lenientJson`, test in `test/open-weights.test.js`)
+  - This is the same path as the M5 markdown case. The lenient JSON repair only doubled backslashes that did not start a valid escape, and it treated every `\u` as valid. A `\u` without four hex digits (a Windows path such as `C:\users\...`, or a regex `\user`) made the whole call fail to parse, so the call was not run and the model's write was lost without an error.
+  - Confirmed before the fix: `textToolCalls` on a `write_file` block containing `C:\users\docs` returned no calls.
+  - The lookahead now treats `\u` as an escape only when four hex digits follow. Valid escapes such as `\u00e9` still decode.
+  - New test covers a bare `\u` in a path and in contents, and a real `\u00e9` escape. Paths that contain a valid escape letter (for example `\notes`, read as a newline) are still ambiguous and are not changed.
+  - Tests: 378 passing, 0 failing (was 377).
+- Offline sweep: the open M5, M6 and M7 items still need live services, so none was attempted.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

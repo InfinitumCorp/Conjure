@@ -304,9 +304,10 @@ function lenientJson(s) {
   try {
     return JSON.parse(s);
   } catch {}
-  // Double backslashes that don't start a valid JSON escape, and escape raw control characters in strings.
+  // Double backslashes that don't start a valid JSON escape (a `\u` needs four hex digits, so `C:\users` is fixed too),
+  // and escape raw control characters in strings.
   const fixed = s
-    .replace(/\\(?!["\\/bfnrtu])/g, "\\\\")
+    .replace(/\\(?!["\\/bfnrt]|u[0-9a-fA-F]{4})/g, "\\\\")
     .replace(/"(?:[^"\\]|\\.)*"/g, (str) => str.replace(/[\u0000-\u001f]/g, (c) => ({ "\n": "\\n", "\r": "\\r", "\t": "\\t" })[c] ?? `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`));
   try {
     return JSON.parse(fixed);
