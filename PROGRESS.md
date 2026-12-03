@@ -727,3 +727,10 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **JSON body callers re-listed** (`src/server.js` `readJson` calls at lines 433, 495, 521, 553, 650, 687, 757): each already maps a bad or oversized body to 400 or 413 (rounds 53 to 55 and 77), so no new finding.
 - **Not changed, and why:** the open items are the same as round 77. Each needs a decision from William or access outside this repo, so this round adds only this log entry.
 - Tests: 458 passing, 0 failing (unchanged).
+
+## Round 79 (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the committed tree (`53724fb`, branch `feat/conjure-build-2026-12-03`): 458 passing, 0 failing, no hang.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path. The wider check also found no Amazon sign-in wording in docs, README or UI text; the only "AWS" sign-in lines are the AWS CLI `aws login` hints in `deploy/aws/deploy.mjs` and `README.md`, which are deploy tooling, not app sign-in. `test/cognito-removed.test.js` guards the rest.
+- **Not changed, and why:** the open items are the same as round 78. Each needs a decision from William or access outside this repo (listed in rounds 73 and 77). No item could be built and verified offline, so this round adds only this log entry.
+- Tests: 458 passing, 0 failing (unchanged).
