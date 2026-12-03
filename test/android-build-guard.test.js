@@ -39,6 +39,21 @@ describe("android/build.sh server URL guard", () => {
     }
   });
 
+  test("a public host that only starts with a local name is refused", () => {
+    for (const url of [
+      "http://localhost.example.com/",
+      "http://localhost@example.com/",
+      "http://127.0.0.1.nip.io/",
+      "http://10.evil.example/",
+      "http://192.168.evil.example:4317/",
+      "http://10.0.0.1.example.com/",
+    ]) {
+      const r = runBuild(url);
+      assert.equal(r.status, 1, url);
+      assert.match(r.output, new RegExp(REFUSAL), url);
+    }
+  });
+
   test("an https:// server passes the guard", () => {
     assert.doesNotMatch(runBuild("https://conjure.example.com/").output, new RegExp(REFUSAL));
   });

@@ -1309,3 +1309,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and privacy-link placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
 - **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 72 overnight build (2026-12-03): fix: the Android cleartext guard matched hostnames that only start with a local name
+
+- **Finding:** the round 91 guard in `android/build.sh` used prefix patterns (`http://localhost*`, `http://127.0.0.1*`, `http://10.*`, `http://192.168.*`). A store build pointed at `http://localhost.example.com/`, `http://10.evil.example/` or `http://127.0.0.1.nip.io/` passed the guard as if it were a local test server, so plain http could reach a public host.
+- **Fix** (`android/build.sh`, guard only): the host is taken as the text before any port, path, query or fragment, and it must equal `localhost` or `127.0.0.1`, or be a dotted-number `10.x` or `192.168.x` address. `CONJURE_ALLOW_CLEARTEXT=1` and the https path are unchanged.
+- **Test** (`test/android-build-guard.test.js`, 1 new): six lookalike or userinfo hosts (`localhost.example.com`, `localhost@example.com`, `127.0.0.1.nip.io`, `10.evil.example`, `192.168.evil.example:4317`, `10.0.0.1.example.com`) are refused with status 1. The new test fails on the old prefix patterns. The existing localhost, LAN and https tests still pass.
+- **Not changed:** the release host, `usesCleartextTraffic` and the `config.xml` `localhost:4317` value (still William's decision, round 89 item 1).
+- Tests: 472 passing, 0 failing (was 471; 1 new). README test count updated to 472.

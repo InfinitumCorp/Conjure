@@ -40,7 +40,7 @@ Runs can be cancelled with Ctrl+C in the CLI or the **Stop** button in the UI; t
 
 ```bash
 npm install
-npm test                                          # 471 tests, offline
+npm test                                          # 472 tests, offline
 node src/cli.js "a habit tracker"                 # build something new
 node src/cli.js refine conjured/<folder> "add dark mode"   # change it
 node src/cli.js zip conjured/<folder>                      # package it as a .zip

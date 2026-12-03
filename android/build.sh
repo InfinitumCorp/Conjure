@@ -8,12 +8,17 @@ cd "$(dirname "$0")"
 
 # Store builds must reach the server over https (docs/play-data-safety.md, open item 1).
 # Plain http is allowed only for localhost or a private LAN address, or when CONJURE_ALLOW_CLEARTEXT=1 is set.
+# The check is on the exact host (before any port, path, query or fragment), so a name that merely
+# starts with a local one, such as localhost.example.com or 10.evil.example, is refused.
 if [ -n "${CONJURE_URL:-}" ]; then
   case "$CONJURE_URL" in
     https://*) ;;
-    http://localhost*|http://127.0.0.1*|http://10.*|http://192.168.*) ;;
     http://*)
-      if [ -z "${CONJURE_ALLOW_CLEARTEXT:-}" ]; then
+      host="${CONJURE_URL#http://}"; host="${host%%[/:?#]*}"
+      local_host=0
+      if [ "$host" = localhost ] || [ "$host" = 127.0.0.1 ]; then local_host=1; fi
+      if [[ "$host" =~ ^10\.[0-9.]+$ || "$host" =~ ^192\.168\.[0-9.]+$ ]]; then local_host=1; fi
+      if [ "$local_host" = 0 ] && [ -z "${CONJURE_ALLOW_CLEARTEXT:-}" ]; then
         echo "CONJURE_URL is plain http://. Use an https:// server for store builds,"
         echo "or set CONJURE_ALLOW_CLEARTEXT=1 for a test server you control."
         exit 1
