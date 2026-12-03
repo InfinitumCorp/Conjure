@@ -2,6 +2,8 @@
 // so the engine never needs to know which one it is talking to.
 import Anthropic from "@anthropic-ai/sdk";
 import { authHeaders } from "./llm-auth.js";
+import { sharedGoogle, GoogleUnavailable } from "./google-ai.js";
+import { sharedCustom, orderProviders } from "./llm-custom.js";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
@@ -165,9 +167,16 @@ export const OPEN_WEIGHTS_DEFAULT_MODEL = "qwen3:8b";
 
 export class OpenWeightsProvider {
   /** @param {object} [o] */
-  constructor({ baseUrl, model, apiKey, fetchImpl = fetch, timeoutMs = 600_000 } = {}) {
+  constructor({ baseUrl, model, apiKey, fetchImpl = fetch, timeoutMs = 600_000, google, custom, next } = {}) {
     this.name = "open-weights";
     const env = process.env;
+    // Google's Gemini free tier (auto/best) goes first whenever GEMINI_API_KEY is set; the open-weight
+    // server (and `next`, e.g. Claude) stay as the fallback chain. `google: null` turns it off.
+    this.google = google === undefined ? sharedGoogle(env) : google;
+    // Config-added LLMs (AI_PROVIDERS_JSON / AI_PROVIDERS_FILE) line up next to Google by priority.
+    this.chain = orderProviders(this.google, custom === undefined ? sharedCustom(env) : custom, env);
+    this.next = next;
+    this.ownServer = Boolean(baseUrl || env.CONJURE_OPEN_WEIGHTS_URL || env.CONJURE_LLM_URL);
     // With no open-weight server of its own, the forge loop uses the conjure-llm gateway that
     // predictions already use (CONJURE_LLM_*): free open-weight models, Cloudflare Access included.
     this.viaGateway = !baseUrl && !env.CONJURE_OPEN_WEIGHTS_URL && Boolean(env.CONJURE_LLM_URL);
@@ -190,6 +199,8 @@ export class OpenWeightsProvider {
     this.reasoning = this.viaGateway ? env.CONJURE_LLM_REASONING || "" : "";
     this.fetchImpl = fetchImpl;
     this.timeoutMs = timeoutMs;
+    this.openModel = this.model;
+    if (this.chain.length && !(model || env.CONJURE_OPEN_WEIGHTS_MODEL)) this.model = "gemini-auto";
   }
 
   /**
@@ -224,7 +235,7 @@ export class OpenWeightsProvider {
    */
   async turn({ system, messages, tools, jsonSchema, onText, phase, signal }) {
     const body = {
-      model: this.model,
+      model: this.openModel,
       max_tokens: 64_000,
       // Many open-weight servers accept response_format but ignore it, so the schema is
       // also spelled out in the system prompt, which they do follow.
@@ -238,15 +249,40 @@ export class OpenWeightsProvider {
       ...(jsonSchema ? { response_format: { type: "json_schema", json_schema: { name: "output", schema: jsonSchema } } } : {}),
       ...(this.reasoning ? { reasoning_effort: this.reasoning } : {}),
     };
-    const res = await this.fetch("/chat/completions", {
-      method: "POST",
-      // The VM's own Yandex token only goes to the shared model server (CONJURE_LLM_URL).
-      headers: { "content-type": "application/json", ...(await authHeaders(this.apiKey, { vm: this.viaGateway })), ...this.extraHeaders },
-      body: JSON.stringify(body),
-      signal: signal ?? AbortSignal.timeout(this.timeoutMs),
-    });
-    if (!res.ok) throw await openWeightsFailure(res);
-    const out = await res.json();
+    let out = null;
+    if (this.chain.length) {
+      let gbody = body;
+      if (process.env.CONJURE_OPEN_WEIGHTS_REDACT !== "off") gbody = { ...body, messages: redactMessages(body.messages).messages };
+      let last;
+      // Google and config-added LLMs, by priority; the first one that answers wins.
+      for (const p of this.chain) {
+        try {
+          out = await p.chat(gbody, { tier: "smart", signal });
+          break;
+        } catch (err) {
+          if (!(err instanceof GoogleUnavailable)) throw err;
+          last = err;
+        }
+      }
+      if (!out) {
+        // Fall through: next provider in the chain.
+        if (!this.ownServer) {
+          if (this.next) return this.next.turn({ system, messages, tools, jsonSchema, onText, phase, signal });
+          throw Object.assign(new Error(last.message), { status: 503 });
+        }
+      }
+    }
+    if (!out) {
+      const res = await this.fetch("/chat/completions", {
+        method: "POST",
+        // The VM's own Yandex token only goes to the shared model server (CONJURE_LLM_URL).
+        headers: { "content-type": "application/json", ...(await authHeaders(this.apiKey, { vm: this.viaGateway })), ...this.extraHeaders },
+        body: JSON.stringify(body),
+        signal: signal ?? AbortSignal.timeout(this.timeoutMs),
+      });
+      if (!res.ok) throw await openWeightsFailure(res);
+      out = await res.json();
+    }
     const msg = out.choices?.[0]?.message ?? {};
     // Some servers inline the model's thinking; the engine only wants the answer.
     let text = String(msg.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();

@@ -9,6 +9,7 @@ import { createSimulation, step, writeReport, interview, estimateCalls, claudeCo
 import { mockComplete, mockReportFetch } from "./mock.js";
 import { openaiComplete, openaiAsAnthropicFetch } from "./openai.js";
 import { mockMode } from "../config.js";
+import { googleKey } from "../google-ai.js";
 
 const MAX_QUESTION = 500;
 const MAX_CONTEXT = 30000;
@@ -32,11 +33,13 @@ export function modelSetup({ mock, delayMs } = {}) {
   // Live only: the scripted mock runs only under CONJURE_MOCK=1 (the test suite) or when a
   // caller passes mock explicitly in code; never as a fallback for a missing model.
   const useMock = mock === true || mockMode();
-  if (!useMock && !apiKey && !openUrl) throw new ConjureError("No live model is configured on this server");
+  const googleOn = Boolean(googleKey(process.env));
+  if (!useMock && !apiKey && !openUrl && !googleOn) throw new ConjureError("No live model is configured on this server");
   if (useMock) return { mode: "mock", model: "mock", complete: mockComplete({ delayMs }), llm: { apiKey: "mock", model: "mock", fetchImpl: mockReportFetch() } };
-  if (openUrl) {
-    // An open-source model on an OpenAI-compatible server (Ollama by default) takes precedence.
-    const model = process.env.CONJURE_LLM_MODEL || "qwen2.5:3b";
+  if (openUrl || googleOn) {
+    // Google's free Gemini (auto/best) goes first inside the chat call when GEMINI_API_KEY is set; an
+    // open-source model on an OpenAI-compatible server (Ollama by default) takes precedence.
+    const model = process.env.CONJURE_LLM_MODEL || (googleOn ? "gemini-auto" : "qwen2.5:3b");
     const cfg = { baseUrl: openUrl, model, apiKey: process.env.CONJURE_LLM_KEY || "" };
     return { mode: "live", model, complete: openaiComplete(cfg), llm: { apiKey: "open", model, maxTokens: 3000, fetchImpl: openaiAsAnthropicFetch(cfg) } };
   }

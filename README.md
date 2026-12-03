@@ -14,6 +14,29 @@ Conjure is not a consumer product. It is the model that runs inside Infinitum pr
 
 Data (product keys, forecasts, `usage.jsonl`) is kept in `CONJURE_DATA` (default `./conjure-data`; `/var/lib/conjure-data` on AWS), never under the preview folder.
 
+## Google free AI models (Gemini free tier, first)
+
+Set `GEMINI_API_KEY` (or `GOOGLE_API_KEY`), a Google AI Studio key from the project on theinfinitumcorp@gmail.com, on the server or as a Worker secret (`wrangler secret put GEMINI_API_KEY` in `deploy/cloudflare/llm-gateway`), and Google answers first for the forge loop, predictions and the llm-gateway. No key means no Google provider. Clients never hold the key.
+
+- **auto/best:** no model is hard-coded. The model list is fetched (cached ~6 h) and ranked: "best" is gemini-4-*, newest Flash, newest Pro (24 h cool-down on a zero-quota 429, as the free tier has no Pro quota), gemma-4-31b-it, newest Flash-Lite, then gemma-4-26b-a4b-it; "auto" (fast) is newest Flash-Lite, gemini-flash-lite-latest, gemma-4-26b-a4b-it, gemma-4-31b-it, then newest Flash. TTS, image, audio, live, embedding and similar models are never chosen, and Gemma `<thought>` blocks are stripped. Stable beats preview. Pin with `GEMINI_SMART_MODEL` / `GEMINI_FAST_MODEL`; `GEMINI_MODELS_JSON` is the fallback list if the list call fails.
+- **Failover:** on 429, 403, 404, 5xx or a timeout that model cools down (Retry-After honoured) and the next one is tried, then the existing providers (open-weight server, Workers AI, free fallbacks, Claude). `CONJURE_PROVIDER=claude` keeps Claude first.
+- **Russia:** the Gemini API does not serve Russia and Conjure does not route around that. A "User location is not supported" error cools Google down for an hour and the other providers answer.
+- **Privacy:** the Gemini free tier lets Google use prompts to improve its products. Do not send end-to-end-encrypted content or keys through it (Conjure already redacts credentials from forge prompts).
+
+## Add any LLM by configuration
+
+Set `AI_PROVIDERS_JSON` (inline) and/or `AI_PROVIDERS_FILE` (a path) to a JSON array. No code change. Each entry: `name`, `kind` (`openai` for any OpenAI-compatible server, `anthropic` for the Messages API, `gemini`), `baseUrl`, `apiKeyEnv` (the NAME of the env var holding the key), `smart` / `fast` (a list tried in order, or `"auto"` to discover through `GET /models`), `priority` (Google is 10; lower goes first), optional `headers`, `enabled`. An entry that embeds a literal key is rejected, keys are never logged, and a bad entry is skipped with one warning. Failover and cool-downs match the built-in providers, and the existing providers still answer if every added one fails. `AI_PROVIDER_ORDER=google,mistral` overrides the order.
+
+```json
+[
+  {"name":"mistral","kind":"openai","baseUrl":"https://api.mistral.ai/v1","apiKeyEnv":"MISTRAL_API_KEY","smart":["mistral-large-latest"],"fast":["mistral-small-latest"],"priority":20},
+  {"name":"claude","kind":"anthropic","baseUrl":"https://api.anthropic.com/v1","apiKeyEnv":"ANTHROPIC_API_KEY","smart":["claude-opus-5-5"],"fast":["claude-haiku-5-5"],"priority":30},
+  {"name":"ollama","kind":"openai","baseUrl":"http://127.0.0.1:11434/v1","smart":"auto","fast":"auto","priority":40}
+]
+```
+
+The first is an OpenAI-compatible host (OpenRouter, Groq, Together, DeepSeek, xAI, vLLM and LM Studio look the same), the second Anthropic, the third a local Ollama that needs no key.
+
 ## How it works
 
 ```
