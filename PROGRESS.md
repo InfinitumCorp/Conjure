@@ -871,3 +871,20 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Test:** `test/play-data-safety.test.js` gains one test. The doc must mention the AdMob app ID exactly when the manifest declares it, and `ADS_ENABLED` must be `false`.
 - **Not changed:** the open items are the round 89 list (items 1 to 9). Each still needs William's decision or access outside this repo.
 - Tests: 469 passing, 0 failing (was 468; 1 new). Full-suite run is in the commit check below.
+
+## Round 95 (2026-12-03): sweep for the next store item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the branch: 469 passing, 0 failing, no hang.
+- **Brief top priority (Cognito):** re-checked. `grep -i cognito` outside `node_modules` hits only `PROGRESS.md`, the two guard tests (`test/cognito-removed.test.js`, `test/no-committed-secrets.test.js`) and the `cognito` drop check in `test/cid.test.js`. No sign-in path, setting or dependency remains.
+- **Store rules section 4 (iOS items):** not applicable here. The repo has no Xcode project, no `Info.plist`, no `PrivacyInfo.xcprivacy` and no Swift sources. Those items belong to the iOS app's own repo.
+- **Android build files:** no Gradle files exist in the repo (`android/build.sh` is the build), so there is no Gradle `targetSdk` to read beyond the round 35 check.
+- **Not changed, and why:** every item left on the round 89 list (items 1 to 9) needs William's decision or access outside this repo. The AdMob IDs (item 3) are not swapped to Google's test IDs even though section 3 says to keep test IDs until production IDs are supplied, because the current ID may already be the owner's production one. That call stays with William. No unblocked item could be built and verified offline without inventing a value or changing the layout, so this round adds only this entry.
+- Tests: 469 passing, 0 failing (unchanged).
+
+## Round 96 (2026-12-03): sweep for the next store item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the branch: 469 passing, 0 failing, no hang.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path in shipped files; `test/cognito-removed.test.js` guards it.
+- **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision (release host, consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus, outside this repo.
+- **Not changed, and why:** no unblocked item could be built and verified offline without inventing a value, changing the layout, or touching another repo. This round adds only this log entry. The round 95 entry, which was uncommitted, is committed with it.
+- Tests: 469 passing, 0 failing (unchanged).
