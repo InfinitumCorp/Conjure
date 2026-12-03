@@ -787,3 +787,19 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Brief CSP (round 45):** the report-only policy in `src/server.js` (`HTML_CSP_REPORT_ONLY`) has `connect-src` set to `'self'` plus the two Amplitude hosts only. No change needed.
 - **Not changed, and why:** every open item still needs William's decision or access outside this repo (listed in round 83): the in-app Delete account control and Settings/About placement, retention periods, the release host and cleartext traffic, the store consent gate, the AdMob ID check, the Cumulus ID `provider` hint, the `ACCESS_NETWORK_STATE` check, and the eight untranslated locales. No unblocked item could be built and verified offline, so this round adds only this log entry.
 - Tests: 463 passing, 0 failing (unchanged).
+
+## Round 87 (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the committed tree (`c8589ab`, branch `feat/conjure-build-2026-12-03`): 463 passing, 0 failing.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path; `test/cognito-removed.test.js` guards it.
+- **Sign-in screen (STORE-LAUNCH-RULES section 1):** `src/server.js` still shows "Sign in with Cumulus ID" and "Create a Cumulus ID", and names Google or Apple only when the issuer lists them (round 36). Nothing to add.
+- **Android packaging (section 4, App Bundle):** `android/build.sh` builds an APK without Gradle and signs it with the debug keystore. Switching to `bundleRelease` or a release signing key is the build-tool and signing decision already open (rounds 73 and 80), so it was not changed.
+- **Not changed, and why:** every open item still needs William's decision or access outside this repo (listed in round 83). No unblocked item could be built and verified offline, so this round adds only this log entry.
+- Tests: 463 passing, 0 failing (unchanged).
+
+## Round 88 (2026-12-03): sweep of the account-deletion path; baseline green, no code changed
+
+- **Baseline:** `npm test` on the branch: 463 passing, 0 failing.
+- **Deletion path checked:** `POST /api/account/delete` (`src/server.js`) removes `spaceDir(access.spaceFor(who))`, with `fs.rm(..., { recursive: true, force: true })`. `spaceFor` (`src/access.js`) is an HMAC of the account id under the server secret, prefixed `k_` and 24 hex characters, so the path cannot contain separators or `..` and cannot leave the output folder. The folder is removed before the account record, so a failed removal leaves the account in place to retry. No defect found.
+- **Not changed, and why:** the open items are the same as round 87 and still need William's decision or access outside this repo. The round 87 entry above was not yet committed at the start of this round, so it is committed with this one.
+- Tests: 463 passing, 0 failing (unchanged).
