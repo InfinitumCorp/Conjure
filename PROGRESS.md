@@ -718,3 +718,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Body-limit follow-up re-checked** (rounds 53 and 54): every `readJson` caller in `src/server.js` now maps an oversized body to 413 and bad JSON to 400, including the `/api/conjure` and `/api/refine` plain-text replies (line 759 to 760) and the interview route (line 526). The round 53 "admin route" note is closed by round 54. No defect found.
 - **Not changed, and why:** the open items are the same as round 76. Each still needs a decision from William or access outside this repo (the Android App Bundle and `ACCESS_NETWORK_STATE`, which need the build tools or the pinned AAR; the native Android Delete account and Settings/About privacy control, which need a layout decision; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; the Cumulus ID `provider` hint; the enforcing CSP; and the eight untranslated locales). This round found no unblocked item that could be built and verified offline, so it adds only this log entry.
 - Tests: 458 passing, 0 failing (unchanged).
+
+## Round 78 (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the committed tree (`9277501`, branch `feat/conjure-build-2026-12-03`): 458 passing, 0 failing, no hang.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path in shipped files; `test/cognito-removed.test.js` guards it.
+- **`ACCESS_NETWORK_STATE` (round 76):** still blocked. No Amplitude AAR exists locally: `android/` has no `analytics-android` file, and no Maven or Gradle cache was found to read it from. The check needs `bash android/scripts/fetch-deps.sh` on a machine with network access.
+- **JSON body callers re-listed** (`src/server.js` `readJson` calls at lines 433, 495, 521, 553, 650, 687, 757): each already maps a bad or oversized body to 400 or 413 (rounds 53 to 55 and 77), so no new finding.
+- **Not changed, and why:** the open items are the same as round 77. Each needs a decision from William or access outside this repo, so this round adds only this log entry.
+- Tests: 458 passing, 0 failing (unchanged).
