@@ -1317,3 +1317,15 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Test** (`test/android-build-guard.test.js`, 1 new): six lookalike or userinfo hosts (`localhost.example.com`, `localhost@example.com`, `127.0.0.1.nip.io`, `10.evil.example`, `192.168.evil.example:4317`, `10.0.0.1.example.com`) are refused with status 1. The new test fails on the old prefix patterns. The existing localhost, LAN and https tests still pass.
 - **Not changed:** the release host, `usesCleartextTraffic` and the `config.xml` `localhost:4317` value (still William's decision, round 89 item 1).
 - Tests: 472 passing, 0 failing (was 471; 1 new). README test count updated to 472.
+
+## Round 73 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `da7cd21`): 472 passing, 0 failing, 59 suites.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
+- **Malformed-input sweep (read, not run):**
+  - `decodeURIComponent` is used in two places. The cookie parser (`src/server.js` `cookies`) wraps it in a try. The preview route (`src/server.js`, the `preview` handler) wraps it in a try and answers 400 "bad path". Neither can throw a 500 on a bad `%` sequence.
+  - Every `JSON.parse` of a file on disk in `src/` is either inside a try (`access.js`, `settings.js`, `cli.js`, `server.js` run listing, `predict/service.js`, `verify.js`, `engine.js` manifest read) or on request input that is already guarded (`body.js`, `cid.js` sealed token, `server.js` signed ticket). `access.js` spreads the parsed value, so a file holding `null` loads as empty data.
+- **Found, not changed (low value):** `src/engine.js` `refine` reads `manifest.history` and `manifest.intent` inside its run-level try. If a folder's `conjure.json` holds the JSON value `null` (only a hand-edited or damaged file can do that), the run fails with a raw "Cannot read properties of null" message. The process does not crash and no other user is affected, so it was left alone rather than adding a guard with no real input behind it.
+- **Still open, unchanged from round 72:** every item needs a decision from William or access outside this repo: the release host and `usesCleartextTraffic`; the HRVST consent gate; the AdMob IDs; retention periods; the native Android Delete account and Settings/About privacy control; the App Bundle and signing; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus); the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` check; and the eight untranslated locales (`scripts/translate.ts` in infinitum-nexus).
+- **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 472 passing, 0 failing (unchanged).
