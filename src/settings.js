@@ -1,4 +1,5 @@
 // Staff preferences. Missing file means every setting is at its default.
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -10,6 +11,8 @@ export class SettingsStore {
   constructor(file) {
     this.file = file;
     this.data = { geoRouting: false };
+    // Saves run one after another: two toggles at once must not share a temp file.
+    this.writing = Promise.resolve();
   }
 
   async load() {
@@ -36,10 +39,23 @@ export class SettingsStore {
     return this.geoRouting;
   }
 
-  async save() {
+  // Queued behind the previous save; each write reads the setting when it runs, so the file
+  // always holds the newest value.
+  save() {
+    const run = this.writing.then(() => this.writeFile());
+    this.writing = run.catch(() => {});
+    return run;
+  }
+
+  async writeFile() {
     await fs.mkdir(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify({ geoRouting: this.geoRouting }, null, 2), { mode: 0o600 });
-    await fs.rename(tmp, this.file);
+    const tmp = `${this.file}.${process.pid}.${crypto.randomUUID()}.tmp`;
+    try {
+      await fs.writeFile(tmp, JSON.stringify({ geoRouting: this.geoRouting }, null, 2), { mode: 0o600 });
+      await fs.rename(tmp, this.file);
+    } catch (err) {
+      await fs.rm(tmp, { force: true }).catch(() => {});
+      throw err;
+    }
   }
 }

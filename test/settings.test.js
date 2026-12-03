@@ -166,3 +166,36 @@ test("view() returns a fresh object, so callers cannot change the stored setting
     await cleanup();
   }
 });
+
+test("overlapping saves all succeed and the file holds the newest value with no temp file left", async () => {
+  const { file, cleanup } = await tempFile();
+  try {
+    const store = new SettingsStore(file);
+    const saves = [];
+    for (let i = 0; i < 40; i += 1) saves.push(store.setGeoRouting(i % 2 === 0));
+    // The last toggle (i = 39) is odd, so it sets geo routing to false.
+    await Promise.all(saves);
+    assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")), { geoRouting: false });
+    const leftovers = (await fs.readdir(path.dirname(file))).filter((n) => n.endsWith(".tmp"));
+    assert.deepEqual(leftovers, []);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("a failed save leaves no temp file and the next save still works", async () => {
+  const { file, cleanup } = await tempFile();
+  try {
+    const store = new SettingsStore(file);
+    // A directory at the file's path makes the final rename fail after the temp file is written.
+    await fs.mkdir(file, { recursive: true });
+    await assert.rejects(store.setGeoRouting(true));
+    const leftovers = (await fs.readdir(path.dirname(file))).filter((n) => n.endsWith(".tmp"));
+    assert.deepEqual(leftovers, []);
+    await fs.rm(file, { recursive: true, force: true });
+    await store.setGeoRouting(true);
+    assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")), { geoRouting: true });
+  } finally {
+    await cleanup();
+  }
+});

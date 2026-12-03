@@ -1591,6 +1591,20 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The round 89 open items are unchanged and still need William's decisions or work in another repo.
 - **Bug** (`src/predict/service.js` `save`): every save of a run record wrote to the same temp path (`<id>.json.<pid>.tmp`) with no queue, the same pattern round 15 fixed for the access store. Two saves of one record at once shared that file, and the second rename failed with `ENOENT`. This can happen when two interview answers (`ask`) finish together, or when a run's final save overlaps a late save. The interview answer was then reported as failed even though the model had answered.
   - Reproduced first: 40 overlapping saves of one record gave 39 `ENOENT` rejections on the old code.
+
+## Round 17 overnight build (2026-12-03): fix: overlapping geo-routing saves failed with ENOENT
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 503 passing, 0 failing.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The round 89 open items are unchanged and still need William's decisions or work in another repo.
+- **Bug** (`src/settings.js` `save`): the same pattern rounds 15 and 16 fixed in the access store and prediction records. Every save wrote to `settings.json.<pid>.tmp` with no queue, so two geo-routing toggles at once shared the temp file and the second rename failed with `ENOENT`. Round 16 listed this as the one remaining case.
+  - Reproduced first: 40 overlapping `setGeoRouting` calls gave 39 failures on the old code.
+- **Fix:**
+  - `save()` queues behind the previous save (`this.writing`). The write runs `writeFile()`, which reads the setting when it runs, so the file holds the newest value.
+  - The temp name adds a random UUID, and a failed write removes its temp file.
+- **Tests** (`test/settings.test.js`, 2 new): 40 overlapping toggles all succeed, the file holds the last value and no `.tmp` is left (this failed on the old code with 39 rejections); a failed save (a directory at the file's path) rejects, leaves no temp file, and the next save works.
+- **Checked:** `src/` has no other shared temp path. The only `.tmp` names are the UUID ones in `src/access.js`, `src/predict/service.js` and `src/settings.js`.
+- README test line updated to 505.
+- Tests: 505 passing, 0 failing (was 503; 2 new).
 - **Fix:**
   - `save()` queues behind the previous save of any record (`this.writing`). Each queued write stringifies the record when it runs, so the file holds the newest state.
   - The temp name adds a random UUID, and a failed write removes its temp file.
