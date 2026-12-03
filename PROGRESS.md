@@ -1054,3 +1054,13 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Account-deletion route re-read** (`src/server.js`, `POST /api/account/delete`, around lines 653 to 673): owner and product-key callers get 403, a running build gets 409, the space is marked in `deletingSpaces` before the first await and unmarked in a `finally`, and the plan cache and cookies are cleared after the removal. No defect found.
 - **Not changed, and why:** the round 89 list is unchanged (items 1 to 9). Every item still needs William's decision or work in another repo (release host, retention, AdMob IDs, Android Delete account and privacy-link placement, App Bundle and signing, `ACCESS_NETWORK_STATE`, Cumulus ID `provider` hint, untranslated locales). Nothing can be finished and verified offline without inventing a value or changing the Android layout.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 39 overnight build (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `4b8e8be`): 471 passing, 0 failing, no hang.
+- **Brief top priority (Cognito):** still no Cognito sign-in path. `grep -ri cognito` outside `node_modules` hits only this log, `test/cognito-removed.test.js`, `test/no-committed-secrets.test.js`, and the `cognito` drop check in `test/cid.test.js`.
+- **Store rules re-checked against the repo** (`STORE-LAUNCH-RULES.md`): targetSdk 35 and `allowBackup="false"` are already asserted in `test/play-data-safety.test.js`. Section 4 iOS items do not apply (no Xcode project in this repo). Section 4 Apple 4.8 does not apply (no iOS app here).
+- **TODO and FIXME sweep:** the only markers are the two Android build-tool notes (`AdsConfig.java`, `AmplitudeConfig.java`) and one prompt line in `src/engine.js`. None is open code.
+- **Not changed, and why:** every item left on the round 89 list needs William's decision (release host and cleartext, consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`) or work in infinitum-nexus (Cumulus ID provider hint, locales). Doing any of them now would mean inventing a value or changing the Android layout, which the brief forbids. This round adds only this entry.
+- **Next step for William:** answer round 89 items 1 to 7. Item 5 (in-app Delete account on Android) and item 2 (the HRVST consent gate) are the two that block store review.
+- Tests: 471 passing, 0 failing (unchanged).
