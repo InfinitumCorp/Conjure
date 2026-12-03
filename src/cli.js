@@ -93,7 +93,8 @@ if (positionals[0] === "list" && positionals.length === 1) {
   if (rows.length === 0) console.log(`No deliverables in ${root}`);
   for (const { dir, m, at } of rows) {
     const changes = m.history?.length ? ` +${m.history.length} change(s)` : "";
-    const cost = m.costUsd != null ? ` ~$${m.costUsd.toFixed(4)}` : "";
+    // A hand-edited manifest can hold a non-number cost; show nothing for it rather than stop the whole list.
+    const cost = typeof m.costUsd === "number" ? ` ~$${m.costUsd.toFixed(4)}` : "";
     const when = new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
     console.log(`${m.verification?.ok ? "✓" : "✗"} ${dir}  ${when}  ${m.provider}${cost}${changes}`);
     console.log(`  ${m.intent}`);

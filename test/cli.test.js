@@ -102,4 +102,20 @@ describe("cli list", () => {
     assert.match(r.stdout, /new one/);
     assert.doesNotMatch(r.stdout, /not-a-build/);
   });
+
+  test("a hand-edited cost that is not a number is left out, and the other deliverables still list", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "cli-badcost-"));
+    fakeDeliverable(base, "good", { at: "2026-06-01T10:00:00.000Z", intent: "good one" });
+    const bad = path.join(base, "badcost");
+    fs.mkdirSync(bad);
+    fs.writeFileSync(
+      path.join(bad, "conjure.json"),
+      JSON.stringify({ intent: "bad cost", provider: "mock", createdAt: "2026-05-01T10:00:00.000Z", verification: { ok: true }, costUsd: "0.5", history: [] }),
+    );
+    const r = cli(["list"], { out: base });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /good one/);
+    assert.match(r.stdout, /bad cost/);
+    assert.doesNotMatch(r.stderr, /toFixed/);
+  });
 });
