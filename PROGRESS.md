@@ -1340,3 +1340,17 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
 - **Not changed, and why:** nothing unblocked can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 472 passing, 0 failing (unchanged).
+
+## Round 75 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 472 passing, 0 failing, 59 suites, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
+- **Request-path review (read, not run):**
+  - `src/body.js` `readJson`: the byte limit counts the raw bytes, decoding happens once, and a bare `null` body is refused, so no route reads fields off `null`.
+  - `src/guard.js` `clientIp` trusts `X-Forwarded-For` only when the socket is loopback, so a remote client cannot pick its own address for the guessing lockout. `GuessGuard` locks after 10 failures, and the map is pruned under a flood.
+  - `src/server.js` gate order: the sign-in check runs before the POST origin and content-type checks; `/api/account/delete`, `/api/cancel` and `/api/download` each confine their input to the caller's own space (admins may name another space only through `?space=` on download); `/api/cancel?id=` refuses another account's run unless the caller is an admin.
+  - Preview server (`src/server.js`, `preview`): `confined()` is applied to the resolved path, the space prefix is checked, and `conjure.json` and `transcript.jsonl` are refused at every depth that matters.
+- **Found, not changed (low value):** `GET /logout` signs out when `Sec-Fetch-Site` is `same-origin`. Only same-origin pages can send that header, so another site cannot use it to sign people out. Left as is.
+- **Still open, unchanged from round 89:** the release host and cleartext traffic; the HRVST consent gate; the AdMob IDs; retention periods; the native Android Delete account and Settings/About privacy control; the App Bundle and signing; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus); the eight untranslated locales (`scripts/translate.ts` in infinitum-nexus).
+- **Not changed, and why:** none of the open items can be finished and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 472 passing, 0 failing (unchanged).
