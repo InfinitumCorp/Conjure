@@ -1659,3 +1659,14 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Test** (`test/client-sdk.test.js`, 1 new in "formatForecast"): a cancelled run gives the stopped text.
 - **Not changed:** the client SDK copy in products is synced from this file (its header says so), so the fix reaches them on the next sync. `README.md` test line updated to 510.
 - Tests: 510 passing, 0 failing (was 509; 1 new).
+
+## Round 22 overnight build (2026-12-03): fix: a damaged settings file turned geo routing off with no log line
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree): 510 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** still removed. `grep -ril cognito|amplify` outside `PROGRESS.md` matches only the guard tests (`test/cognito-removed.test.js`, `test/cid.test.js`) and the committed-secret scan.
+- **Bug** (`src/settings.js` `SettingsStore.load`): any read or parse error was caught and the geo-routing switch was set to off with no message. A hand-edited or half-written `settings.json` therefore switched geo routing off silently, and the next toggle rewrote it. Geo routing feeds the policy annotation on runs, so an unexplained change matters.
+- **Fix:** a missing file still loads as defaults with no message (first run). A file that exists but does not parse, or cannot be read, still loads as defaults so the server starts, and now logs one `console.warn` line naming `settings.json` and the reason. It follows the prediction-record warning (`src/predict/service.js`). The file is not rewritten at load.
+- **Tests** (`test/settings.test.js`): the damaged-file test now asserts the warning; new tests cover a missing file (no warning) and an unreadable path (a directory at the file path, `EISDIR`, warning names "could not be read").
+- **Not changed:** the store still does not refuse to start on a damaged settings file (unlike `src/access.js`, which refuses so accounts are not overwritten). The switch is one boolean and an explicit toggle rewrites it, so a refusal to start would be a larger behaviour change than this fix needs.
+- **Still open, unchanged from round 89:** items 1 to 7 need William's decisions; items 8 and 9 are in another repo. README test count updated to 512.
+- Tests: 512 passing, 0 failing (was 510; 2 new).

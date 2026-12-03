@@ -16,11 +16,18 @@ export class SettingsStore {
   }
 
   async load() {
+    // A missing file is the normal first run. A file that exists but cannot be read or parsed still
+    // loads as defaults (the server keeps starting), but it is named on the server log so a switch
+    // that turned itself off is visible. The next save rewrites the file.
     try {
       const parsed = JSON.parse(await fs.readFile(this.file, "utf8"));
       this.data.geoRouting = parsed?.geoRouting === true;
-    } catch {
+    } catch (err) {
       this.data.geoRouting = false;
+      if (err?.code !== "ENOENT") {
+        const reason = err instanceof SyntaxError ? "is not valid JSON" : `could not be read (${err?.code || err?.message})`;
+        console.warn(`conjure: settings file ${path.basename(this.file)} ${reason}; geo routing is off until it is saved again`);
+      }
     }
     return this;
   }

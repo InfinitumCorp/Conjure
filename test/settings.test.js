@@ -64,12 +64,51 @@ test("a missing settings file loads as defaults and writes nothing", async () =>
 
 test("a damaged settings file loads as defaults instead of throwing", async () => {
   const { file, cleanup } = await tempFile();
+  const warnings = [];
+  const realWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
   try {
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, "{ not json", "utf8");
     const store = await new SettingsStore(file).load();
     assert.equal(store.geoRouting, false);
+    // Named on the server log, so a geo switch that turned itself off is not silent.
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /settings\.json is not valid JSON/);
   } finally {
+    console.warn = realWarn;
+    await cleanup();
+  }
+});
+
+test("a missing settings file does not log a warning", async () => {
+  const { file, cleanup } = await tempFile();
+  const warnings = [];
+  const realWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    await new SettingsStore(file).load();
+    assert.deepEqual(warnings, []);
+  } finally {
+    console.warn = realWarn;
+    await cleanup();
+  }
+});
+
+test("a settings file that cannot be read loads as defaults and says why", async () => {
+  const { file, cleanup } = await tempFile();
+  const warnings = [];
+  const realWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    // A directory at the file path makes readFile fail with EISDIR, which is not a parse error.
+    await fs.mkdir(file, { recursive: true });
+    const store = await new SettingsStore(file).load();
+    assert.equal(store.geoRouting, false);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /settings\.json could not be read/);
+  } finally {
+    console.warn = realWarn;
     await cleanup();
   }
 });
