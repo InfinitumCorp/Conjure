@@ -913,3 +913,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **MILESTONES.md:** open items are M5 (live baselines on the Russia models and the markdown re-run), M6 (one-click deploy of a deliverable, needs the Vercel connector authorized), and M7 (custom domain, backups, release-signed APK). All need live access, a credential, or a decision. None can be built and verified offline.
 - **Not changed, and why:** the round 89 open list is unchanged (items 1 to 9). This round adds only this entry and the cleanup above.
 - Tests: 469 passing, 0 failing (unchanged).
+
+## Round 100 (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 469 passing, 0 failing.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path in shipped files; `test/cognito-removed.test.js` guards it.
+- **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.
+- **Not changed, and why:** no unblocked item could be finished and verified offline without inventing a value, changing the layout, or touching another repo. This round adds only this entry.
+- Tests: 469 passing, 0 failing (unchanged).
