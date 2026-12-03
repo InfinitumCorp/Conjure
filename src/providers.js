@@ -317,8 +317,71 @@ function lenientJson(s) {
   try {
     return JSON.parse(repair(escapeInnerQuotes(s)));
   } catch {
-    return null;
+    return closeAwareRepair(s);
   }
+}
+
+/**
+ * Last resort for a quote the scan above reads as a closing quote but that is really content, such as
+ * `"contents": "localStorage.setItem("todos", x)"`. Each time the parser fails, the closing quote nearest
+ * before the failure is escaped and the text is parsed again. Each retry forces one more quote, so it ends.
+ */
+function closeAwareRepair(s) {
+  const forced = new Set();
+  for (let attempt = 0; attempt <= s.length; attempt++) {
+    const { out, closings } = scanInnerQuotes(s, forced);
+    let error;
+    try {
+      return JSON.parse(out);
+    } catch (e) {
+      error = e;
+    }
+    const at = Number(error.message.match(/position (\d+)/)?.[1]);
+    // A quote followed by `,` or `:` is the usual false close, so it is preferred over one that ends the whole call.
+    const before = Number.isFinite(at) ? closings.filter((c) => c.outIdx < at) : [];
+    const culprit = before.findLast((c) => c.next === "," || c.next === ":") ?? before.at(-1);
+    if (!culprit) return null;
+    forced.add(culprit.inIdx);
+  }
+  return null;
+}
+
+/** Rebuilds the JSON text with backslashes and control characters repaired, and quotes escaped unless they close a value. */
+function scanInnerQuotes(s, forced) {
+  let out = "";
+  const closings = [];
+  let inString = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (!inString) {
+      if (c === '"') inString = true;
+      out += c;
+    } else if (c === "\\") {
+      const esc = s[i + 1] ?? "";
+      if (esc !== "" && ('"\\/bfnrt'.includes(esc) || (esc === "u" && /^[0-9a-fA-F]{4}$/.test(s.slice(i + 2, i + 6))))) {
+        out += c + esc;
+        i++;
+      } else {
+        out += "\\\\";
+      }
+    } else if (c === '"') {
+      let j = i + 1;
+      while (j < s.length && /\s/.test(s[j])) j++;
+      const next = s[j];
+      if (!forced.has(i) && (next === undefined || ",:}]".includes(next))) {
+        inString = false;
+        closings.push({ inIdx: i, outIdx: out.length, next });
+        out += c;
+      } else {
+        out += '\\"';
+      }
+    } else if (c.charCodeAt(0) < 0x20) {
+      out += { "\n": "\\n", "\r": "\\r", "\t": "\\t" }[c] ?? `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`;
+    } else {
+      out += c;
+    }
+  }
+  return { out, closings };
 }
 
 function escapeInnerQuotes(s) {

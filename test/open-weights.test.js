@@ -235,6 +235,26 @@ test("<tool_call> text with unescaped double quotes inside a string value still 
   assert.equal(uses[0].input.contents, '<a href="about.html">About</a>');
 });
 
+test("<tool_call> text with quotes followed by a comma or colon inside a string still runs", async () => {
+  // `setItem("todos", …)` and `f("a", "b")` put a quote before `,` inside the content. The first quote that looks like a closing one is escaped on retry.
+  const raw = String.raw`<tool_call>{"name": "write_file", "arguments": {"path": "app.js", "contents": "localStorage.setItem("todos", JSON.stringify([])); f("a", "b")"}}</tool_call>`
+    + String.raw`<tool_call>{"name": "write_file", "arguments": {"path": "C:\users\x.js", "contents": "const o = {"a": 1}"}}</tool_call>`;
+  const { p } = make({}, () => ({ choices: [{ message: { content: raw } }] }));
+  const out = await p.turn({ system: "s", messages: [{ role: "user", content: "go" }], tools: [{ name: "write_file", description: "", input_schema: {} }] });
+  const uses = out.content.filter((b) => b.type === "tool_use");
+  assert.equal(out.stop_reason, "tool_use");
+  assert.deepEqual(uses.map((u) => u.input.path), ["app.js", "C:\\users\\x.js"]);
+  assert.equal(uses[0].input.contents, 'localStorage.setItem("todos", JSON.stringify([])); f("a", "b")');
+  assert.equal(uses[1].input.contents, 'const o = {"a": 1}');
+});
+
+test("<tool_call> text that is not recoverable JSON is still dropped, not half-run", async () => {
+  const raw = '<tool_call>{"name": "write_file", "arguments": {"path": "a.js", "contents": "f("a", "b"</tool_call>';
+  const { p } = make({}, () => ({ choices: [{ message: { content: raw } }] }));
+  const out = await p.turn({ system: "s", messages: [{ role: "user", content: "go" }], tools: [{ name: "write_file", description: "", input_schema: {} }] });
+  assert.equal(out.content.some((b) => b.type === "tool_use"), false);
+});
+
 test("<tool_call> text is left alone when no tools were offered", async () => {
   const raw = '<tool_call>{"name": "finish", "arguments": {}}</tool_call>';
   const { p } = make({}, () => ({ choices: [{ message: { content: raw } }] }));

@@ -254,6 +254,15 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - Tests: 379 passing, 0 failing (was 378; 1 new test).
 - Offline milestone sweep: the open M5, M6 and M7 items still need live services, so none was attempted. The eight untranslated locales stay open: `public/i18n/catalogs.js` is generated and says not to edit it by hand.
 
+## Round 32 (2026-12-03)
+
+- **Fix: a `<tool_call>` write lost when an unescaped quote before `,` or `:` closed the string early** (`src/providers.js` `lenientJson`, `closeAwareRepair`, `scanInnerQuotes`; tests in `test/open-weights.test.js`)
+  - This was the known limit from round 31. `"contents": "localStorage.setItem("todos", x)"` read the quote before `,` as the end of the string, so the call was dropped. JS code written with double quotes hits this often.
+  - The earlier repairs are unchanged and still run first. Only when they all fail, `closeAwareRepair` re-scans the text and, each time the parser fails, escapes the closing quote nearest the failure. A quote followed by `,` or `:` is preferred as that culprit, because it is the usual false close. Each retry forces one more quote, so it always ends.
+  - Confirmed before the fix: `textToolCalls` on a `setItem("todos", …)` write returned no calls. After it, that case and `f("a", "b")` (with a bare `\users` path in the same call) both run with contents intact.
+  - Known limit: when the wrong quote is picked, the parse can still succeed with garbled content rather than fail. The verifier downstream catches broken HTML and JS, but it is not a full parser.
+  - Tests: 381 passing, 0 failing (was 379; 2 new tests: the comma/colon cases, and an unrecoverable call still being dropped).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
