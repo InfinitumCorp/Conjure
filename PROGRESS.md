@@ -696,3 +696,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Brief's top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path. `src/` has no `password` or PIN sign-in code; the only match is the URL credential check in `src/search/crawl.js`, which refuses URLs carrying a username or password.
 - **Not changed, and why:** the open items are the same as round 73 and each needs a decision from William or access outside this repo (listed in round 73). This round did not re-read any route, so it adds no new finding.
 - Tests: 458 passing, 0 failing (unchanged).
+
+## Round 75 (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the committed tree (`bdb6bd3`, branch `feat/conjure-build-2026-12-03`): 458 passing, 0 failing, no hang.
+- **Brief top priority (Cognito) and section 5 (HRVST):** re-read against `STORE-LAUNCH-RULES.md`. No Cognito sign-in path; the HRVST consent-gate note is already in this log (the "Store consent gate" notes) and `docs/play-data-safety.md`. Nothing new to record.
+- **AdMob:** `android/src/com/conjure/app/AdsConfig.java` keeps `ADS_ENABLED = false`, so no ad loads. Wiring the SDK needs the Gradle decision (open item).
+- **Not changed, and why:** the open items are the same as round 74 and each needs a decision from William or access outside this repo. No new finding this round.
+- Tests: 458 passing, 0 failing (unchanged).
