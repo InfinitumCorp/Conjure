@@ -1426,3 +1426,13 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Still open, all needing a decision or access outside this clone:** the release host and manifest cleartext (item 1); the HRVST consent gate (item 2); the AdMob production IDs versus the store rule to keep test IDs until they are supplied (item 3, flagged, not changed); retention periods (item 4); the native Android Delete account and Settings/About placement (item 5); the App Bundle and signing (item 6); `ACCESS_NETWORK_STATE` (item 7); the Cumulus ID `provider` hint (item 8, infinitum-nexus); the eight untranslated locales (item 9).
 - **Not changed, and why:** none of the open items can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 475 passing, 0 failing (unchanged).
+
+## Round 84 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 475 passing, 0 failing, 59 suites, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
+- **Checked by reading, no bug found:**
+  - `src/cli.js` `stats()` (used for generate and refine results): `u` and `durationMs` always come from `finishStats` in `src/engine.js`, which sets `usage` and `durationMs` on every run, so the unguarded `u.input_tokens` cannot be undefined from engine output.
+  - `toFixed` and `localeCompare` call sites in `src/`: each receives a number or a `String(...)` value, or is behind a `typeof` check (the round 81 case).
+- **Open items unchanged from round 89:** items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
+- Tests: 475 passing, 0 failing (unchanged).
