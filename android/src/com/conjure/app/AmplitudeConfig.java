@@ -8,7 +8,7 @@ package com.conjure.app;
  * breaking the existing build. When the app is moved to Gradle, add:
  *   implementation("com.amplitude:analytics-android:1.37.1")
  * then initialize in the existing Application or Activity onCreate with
- * privacy defaults: sessions, app lifecycles and screen views only; no
+ * privacy defaults: sessions and screen views only (no app lifecycle events); no
  * element or frustration autocapture; IP, city, DMA, lat-lng and advertising
  * IDs disabled; remote config and diagnostics off. Do not change existing
  * screens or layout.

@@ -52,13 +52,14 @@ describe("docs/play-data-safety.md matches the Android manifest", () => {
 });
 
 describe("docs/play-data-safety.md matches the Android code", () => {
-  test("analytics autocapture is exactly sessions, app lifecycles and screen views", () => {
+  test("analytics autocapture is exactly sessions and screen views", () => {
     const m = /setAutocapture\(EnumSet\.of\(([^)]*)\)\)/.exec(app);
     assert.ok(m, "setAutocapture(EnumSet.of(...)) not found");
     const options = m[1].split(",").map((s) => s.trim().replace(/^AutocaptureOption\./, "")).sort();
-    assert.deepEqual(options, ["APP_LIFECYCLES", "SCREEN_VIEWS", "SESSIONS"]);
-    assert.match(doc, /Sessions, app opens and app lifecycle events/);
-    assert.match(doc, /Screen views\./);
+    assert.deepEqual(options, ["SCREEN_VIEWS", "SESSIONS"]);
+    assert.match(doc, /- Sessions\./);
+    assert.match(doc, /Screen views \(the Android counterpart of web page views\)\./);
+    assert.match(doc, /App lifecycle events \(app open, foreground and background\) are not tracked\./);
   });
 
   test("the app sets no user id, so the doc's claim that Amplitude gets none holds", () => {

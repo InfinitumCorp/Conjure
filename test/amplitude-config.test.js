@@ -1,6 +1,7 @@
 // Amplitude privacy settings: analytics on the web and in the Android app track only what the
-// brief allows (web: page views and sessions; Android: sessions, app lifecycles and screen views),
-// never IP, location, advertising IDs, remote config, diagnostics or session replay. These tests
+// brief allows (web: page views and sessions; Android: sessions and screen views, the counterpart
+// of page views, with no app lifecycle events), never IP, location, advertising IDs, remote config,
+// diagnostics or session replay. These tests
 // read the shipped sources, so a later edit that widens tracking fails here.
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
@@ -47,11 +48,11 @@ describe("web Amplitude config (public/amplitude.vendor.js)", () => {
 describe("Android Amplitude config (ConjureApp.java)", () => {
   const app = read("android", "src", "com", "conjure", "app", "ConjureApp.java");
 
-  test("autocapture is exactly sessions, app lifecycles and screen views", () => {
+  test("autocapture is exactly sessions and screen views (no app lifecycle events)", () => {
     const m = /setAutocapture\(EnumSet\.of\(([^)]*)\)\)/.exec(app);
     assert.ok(m, "setAutocapture(EnumSet.of(...)) not found");
     const options = m[1].split(",").map((s) => s.trim().replace(/^AutocaptureOption\./, "")).sort();
-    assert.deepEqual(options, ["APP_LIFECYCLES", "SCREEN_VIEWS", "SESSIONS"]);
+    assert.deepEqual(options, ["SCREEN_VIEWS", "SESSIONS"]);
   });
 
   test("remote config, diagnostics, IP, location and advertising IDs are off", () => {

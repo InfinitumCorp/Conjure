@@ -1034,3 +1034,15 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - Tests: 471 passing, 0 failing (unchanged).
 
 **Still open (round 89 list):** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.
+
+## Round 37 overnight build (2026-12-03): Android Amplitude narrowed to sessions and screen views
+
+- **Found:** the brief says to keep Amplitude to page views and sessions only. The Android setup in `android/src/com/conjure/app/ConjureApp.java` also autocaptured app lifecycle events (app open, foreground and background), and the privacy policy and `docs/play-data-safety.md` described them. The web side was already within the brief (`pageViews` and `sessions`, checked by `test/amplitude-config.test.js`).
+- **Change:** Android autocapture is now `SESSIONS` and `SCREEN_VIEWS` only. Screen views are the Android counterpart of web page views, so they stay. Lifecycle events are dropped.
+- **Matching text:** `public/privacy.html` (analytics list), `docs/play-data-safety.md` (Android data list), and the comments in `ConjureApp.java` and `AmplitudeConfig.java`.
+- **Tests** (updated to the new set, not new): `test/amplitude-config.test.js`, `test/play-data-safety.test.js` (also checks the doc lines), `test/privacy-policy.test.js` (also checks the policy no longer names app opens or background events).
+- **Judgment call to confirm:** the brief names page views, so this round reads Android screen views as page views. If William meant Android to have no analytics events beyond sessions, `SCREEN_VIEWS` is the one line to remove in `ConjureApp.java` and the matching test and text.
+- **Not verified on a device:** the Amplitude Android SDK is not vendored in this build (no Gradle; `android/scripts/fetch-deps.sh` fetches it on a machine with network access), so the change is checked by the source tests only.
+- Tests: 471 passing, 0 failing (unchanged count; updated assertions, no new tests).
+
+**Still open (round 89 list):** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.

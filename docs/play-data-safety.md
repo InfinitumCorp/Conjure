@@ -23,8 +23,10 @@ The app targets `targetSdk 35` (`android/AndroidManifest.xml`), which meets the 
 
 `android/src/com/conjure/app/ConjureApp.java` starts the Amplitude Android SDK with a public API key. It is configured to track:
 
-- Sessions, app opens and app lifecycle events (app foreground and background).
-- Screen views.
+- Sessions.
+- Screen views (the Android counterpart of web page views).
+
+App lifecycle events (app open, foreground and background) are not tracked.
 
 Turned off in the same file: element and frustration interactions, deep links, remote config, diagnostics, IP address, city, DMA, latitude and longitude, advertising ID, app-set ID, and location listening. Amplitude does not receive a user ID from the app; events carry the SDK's own device and session identifiers.
 

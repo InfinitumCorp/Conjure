@@ -47,8 +47,9 @@ describe("the privacy policy is public and linked", () => {
 });
 
 describe("the policy matches the analytics the code sends", () => {
-  test("the Android app tracks sessions, app lifecycles and screen views, as the policy says", () => {
-    assert.match(policy, /app opens and app background events \(Android\), and screen views \(Android\)/);
+  test("the Android app tracks sessions and screen views, as the policy says", () => {
+    assert.match(policy, /page views \(web\), and screen views \(Android\)/);
+    assert.doesNotMatch(policy, /app opens|app background events/);
   });
 
   test("the web app tracks page views and sessions only", () => {
