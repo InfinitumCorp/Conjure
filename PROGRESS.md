@@ -263,6 +263,16 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - Known limit: when the wrong quote is picked, the parse can still succeed with garbled content rather than fail. The verifier downstream catches broken HTML and JS, but it is not a full parser.
   - Tests: 381 passing, 0 failing (was 379; 2 new tests: the comma/colon cases, and an unrecoverable call still being dropped).
 
+## Round 33 (2026-12-03)
+
+- **Guard tests for the Amplitude privacy settings** (`test/amplitude-config.test.js`, no source change)
+  - Correction to rounds 23, 27 and 28: Amplitude is in the repo. The web page loads `public/amplitude.vendor.js` and `public/amplitude-boot.js` from `public/index.html` and `public/dashboard.html`, and the Android app starts it in `android/src/com/conjure/app/ConjureApp.java`. Those earlier notes were wrong to say there was no Amplitude code.
+  - The web init object (`Hv` in the vendored bundle) turns on only `pageViews` and `sessions` autocapture, sends no IP (`trackingOptions:{ipAddress:!1}`), has remote config and diagnostics off, and uses the US zone. The Android app autocaptures sessions, app lifecycles and screen views, which is the set `android/src/.../AmplitudeConfig.java` documents for it; it also disables IP, city, DMA, lat/lng and advertising IDs, remote config and diagnostics.
+  - 7 new tests read those shipped sources and fail if tracking widens (an extra autocapture option, an IP or remote-config setting turned on, session replay, or a non-US zone).
+  - Not changed: the CSP. The only response CSP is `frame-ancestors 'none'` (`src/server.js`), with no `connect-src`, so there is nothing to add the two Amplitude hosts to. Adding a full CSP would risk breaking the inline scripts on these pages, so it was not attempted.
+  - Tests: 388 passing, 0 failing (was 381; the count includes this round's 7 new tests).
+- Offline sweep: no open offline milestone item. M5, M6 and M7 still need live services, credentials or AWS changes.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
