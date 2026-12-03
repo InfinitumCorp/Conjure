@@ -87,7 +87,10 @@ if (positionals[0] === "list" && positionals.length === 1) {
     try {
       const m = JSON.parse(await fs.readFile(path.join(root, d.name, "conjure.json"), "utf8"));
       rows.push({ dir: d.name, m, at: m.history?.at(-1)?.at ?? m.createdAt });
-    } catch {}
+    } catch (err) {
+      // No conjure.json means the folder is not a build. An unreadable one is left out of the list; say so on stderr.
+      if (err.code !== "ENOENT") console.error(`conjure: ${d.name}/conjure.json is not readable and is not listed`);
+    }
   }
   rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   if (rows.length === 0) console.log(`No deliverables in ${root}`);

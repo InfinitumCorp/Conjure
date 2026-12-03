@@ -118,4 +118,29 @@ describe("cli list", () => {
     assert.match(r.stdout, /bad cost/);
     assert.doesNotMatch(r.stderr, /toFixed/);
   });
+
+  test("a truncated conjure.json is left out and named on stderr, and its bytes are not touched", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "cli-truncated-"));
+    fakeDeliverable(base, "good", { at: "2026-06-01T10:00:00.000Z", intent: "good one" });
+    const bad = path.join(base, "cut-off");
+    fs.mkdirSync(bad);
+    const truncated = '{"intent": "cut off mid-wri';
+    fs.writeFileSync(path.join(bad, "conjure.json"), truncated);
+    const r = cli(["list"], { out: base });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /good one/);
+    assert.doesNotMatch(r.stdout, /cut-off/);
+    assert.match(r.stderr, /cut-off\/conjure\.json is not readable/);
+    assert.equal(fs.readFileSync(path.join(bad, "conjure.json"), "utf8"), truncated);
+  });
+
+  test("a folder with no conjure.json is skipped without a warning", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "cli-nomanifest-"));
+    fakeDeliverable(base, "good", { at: "2026-06-01T10:00:00.000Z", intent: "good one" });
+    fs.mkdirSync(path.join(base, "not-a-build"));
+    const r = cli(["list"], { out: base });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /good one/);
+    assert.equal(r.stderr, "");
+  });
 });

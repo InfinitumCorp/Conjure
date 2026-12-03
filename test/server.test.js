@@ -43,7 +43,7 @@ async function startServer(extraEnv = {}) {
     await new Promise((r) => setTimeout(r, 50));
     if (i === 99) throw new Error(`server did not start:\n${log}`);
   }
-  return { base, preview: `http://127.0.0.1:${previewPort}`, out, stop: () => child.kill() };
+  return { base, preview: `http://127.0.0.1:${previewPort}`, out, log: () => log, stop: () => child.kill() };
 }
 
 const TOKEN = "test-token-abc123";
@@ -277,6 +277,34 @@ describe("server without sign-in (local default)", () => {
     assert.equal(st.busy, false, "the run should finish on its own");
     const hist = await (await fetch(`${s.base}/api/history`)).json();
     assert.ok(hist.some((h) => h.intent === "a stopwatch" && h.ok), "the finished run is in history");
+  });
+
+  test("a build whose conjure.json is cut off is left out of history, logged once, and its bytes are kept", async () => {
+    await fetch(`${s.base}/api/conjure`, { method: "POST", headers: json, body: JSON.stringify({ intent: "a dial", mock: true }) });
+    let st = { busy: true };
+    for (let i = 0; i < 100 && st.busy; i++) {
+      await new Promise((res) => setTimeout(res, 100));
+      st = await (await fetch(`${s.base}/api/status`)).json();
+    }
+    // The local account's space is the output folder that holds the build just made.
+    const hasBuild = (dir) => fs.readdirSync(dir, { withFileTypes: true }).some((e) => e.isDirectory() && fs.existsSync(path.join(dir, e.name, "conjure.json")));
+    const space = fs.readdirSync(s.out, { withFileTypes: true }).find((e) => e.isDirectory() && hasBuild(path.join(s.out, e.name)))?.name;
+    assert.ok(space, "a build folder exists");
+    const broken = path.join(s.out, space, "cut-off-build");
+    fs.mkdirSync(broken);
+    const truncated = '{"intent": "cut off mid-wri';
+    fs.writeFileSync(path.join(broken, "conjure.json"), truncated);
+    for (let i = 0; i < 2; i++) {
+      const hist = await (await fetch(`${s.base}/api/history`)).json();
+      assert.ok(hist.some((h) => h.intent === "a dial"), "the valid build is still listed");
+      assert.ok(!hist.some((h) => h.dir === "cut-off-build"), "the unreadable build is not listed");
+    }
+    for (let i = 0; i < 20 && !/cut-off-build[\\/]conjure\.json is not readable/.test(s.log()); i++) {
+      await new Promise((res) => setTimeout(res, 50));
+    }
+    const warnings = s.log().match(/cut-off-build[\\/]conjure\.json is not readable/g) ?? [];
+    assert.equal(warnings.length, 1, "logged once across two history calls");
+    assert.equal(fs.readFileSync(path.join(broken, "conjure.json"), "utf8"), truncated);
   });
 
   test("Stop cancels a run on the server even after its connection dropped", async () => {

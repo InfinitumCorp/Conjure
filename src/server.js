@@ -300,6 +300,9 @@ const json = (res, status, data) => res.writeHead(status, { "content-type": "app
 /** The folder that holds one account's builds. */
 const spaceDir = (space) => path.join(OUT, space);
 
+// Manifests already reported as unreadable, so a history poll doesn't repeat the same log line.
+const unreadableManifests = new Set();
+
 /** Builds in the given spaces (one account's, or every account's for an admin), newest first. */
 async function history(spaces, { tagged = false } = {}) {
   const out = [];
@@ -312,15 +315,23 @@ async function history(spaces, { tagged = false } = {}) {
     }
     for (const d of dirs) {
       if (!d.isDirectory()) continue;
+      const manifest = path.join(spaceDir(space), d.name, "conjure.json");
       try {
-        const m = JSON.parse(await fs.readFile(path.join(spaceDir(space), d.name, "conjure.json"), "utf8"));
+        const m = JSON.parse(await fs.readFile(manifest, "utf8"));
         const last = m.history?.at(-1);
         out.push({
           dir: d.name, ...(tagged ? { space } : {}), name: m.plan?.name, intent: m.intent, ok: m.verification?.ok, files: m.files,
           createdAt: m.createdAt, updatedAt: last?.at ?? m.createdAt, provider: m.provider, costUsd: m.costUsd,
           changes: (m.history ?? []).map((h) => h.change),
         });
-      } catch {}
+      } catch (err) {
+        // A folder with no conjure.json is not a build. A manifest that exists but won't parse is one the user made:
+        // it is left out of the list, and the log says so once, so the loss is visible.
+        if (err.code !== "ENOENT" && !unreadableManifests.has(manifest)) {
+          unreadableManifests.add(manifest);
+          console.warn(`conjure: ${manifest} is not readable and its build is not listed`);
+        }
+      }
     }
   }
   return out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));

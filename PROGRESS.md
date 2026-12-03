@@ -1623,3 +1623,17 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not changed:** the same empty `catch` in `src/server.js` `history()` and `src/cli.js` `list` (both only skip one row of a list, and the CLI is a local tool).
 - README test line updated to 506.
 - Tests: 506 passing, 0 failing (was 505; 1 new).
+
+## Round 19 overnight build (2026-12-03): fix: a build with an unreadable conjure.json vanished from history with no log line
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 506 passing, 0 failing.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The round 89 open items (1 to 9) still need William's decisions or work in another repo, so none was taken.
+- **Bug** (`src/server.js` `history()` and `src/cli.js` `list`): the same empty `catch` round 18 named as the remaining case. A deliverable whose `conjure.json` was cut off by a crash, or hand-broken, was skipped with no log line, so it disappeared from the history list and the CLI list.
+- **Fix:**
+  - A folder with no `conjure.json` is still skipped silently, since it is not a build.
+  - A `conjure.json` that exists but will not parse is left out as before, and the log names the file. The server logs it once per file, because the history list is polled. The CLI logs it on stderr.
+  - The file itself is not touched.
+- **Tests** (`test/cli.test.js`, 2 new; `test/server.test.js`, 1 new): a truncated manifest is left out, named on stderr and its bytes kept; a folder with no manifest prints no warning; in the server, the valid build still lists, the broken one does not, and the warning appears once across two history calls.
+- **Not changed:** `src/server.js` account-folder migration (`catch {}` around the legacy move) and `src/providers.js`/`src/verify.js`/`src/search/research.js` parse fallbacks. They are guarded fallbacks or retry paths, not lost data.
+- README test line updated to 509.
+- Tests: 509 passing, 0 failing (was 506; 3 new).
