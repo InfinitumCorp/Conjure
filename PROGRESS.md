@@ -970,3 +970,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - Tests: 470 passing, 0 failing (was 469; 1 new).
 
 **Still open (unchanged from round 89):** the in-app Delete account control on Android and its placement; the Android privacy link; retention periods (William's decision); the release host and cleartext traffic; the store consent gate (section 5); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the AdMob and Amplitude SDK checks before submission.
+
+## Round 29 overnight build (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree, `d6fa729`): 470 passing, 0 failing.
+- **Brief top priority (Cognito):** still no Cognito sign-in path. `test/cognito-removed.test.js` guards it.
+- **Account-deletion race (round 27), residual case re-read:** `POST /api/conjure` (`src/server.js`, around line 779) calls `fs.mkdir(spaceDir(space))` before `runJob`, and that await has no deletion check. If a deletion finishes while the mkdir is in flight, the folder is recreated empty. `runJob` then refuses with 409 (its `deletingSpaces` and `isActive` checks), so no build file can be written. The leftover is an empty folder for the same space id, which a later sign-in with the same Cumulus ID would reuse. Nothing user-visible, so no change: a guard before the mkdir would narrow the window but cannot be tested deterministically, and the residual is harmless.
+- **Not changed, and why:** the round 89 open list is unchanged (items 1 to 9). Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.
+- Tests: 470 passing, 0 failing (unchanged).
