@@ -542,6 +542,14 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not verified:** the committed tree was not re-run in isolation this round (a temporary export was refused in this session), so the test count below is the one from round 56, not a fresh run.
 - Tests: not run to a pass or fail result. `npm test` on the working tree fails as described above.
 
+## Round 58 (2026-12-03): fix: the working tree starts again; the sign-in lockout is back in `guard.js`
+
+- **Repair of round 57's finding** (`src/guard.js`, `test/guard.test.js`). The uncommitted edit had removed `GuessGuard` and `clientIp` from `src/guard.js` while `src/server.js` still imported and used them, so the server failed to import and `npm test` hung. The edit was not reverted. Instead the committed lockout code (`clientIp`, `GuessGuard`, unchanged) sits above the `guardRequests` wrapper, which stays as it was in the working tree. The committed lockout tests are back in `test/guard.test.js` above the wrapper tests.
+- **`src/server.js`** is unchanged from the working tree. Its uncommitted edit wraps the main and preview servers with `guardRequests`, and the server imports the lockout again from the restored module.
+- **Result:** `npm test` runs to the end with no hang. 451 passing, 0 failing. `test/guard.test.js` has 10 tests (5 lockout, 5 wrapper).
+- README test count updated to 451 (it said 444, which was stale).
+- **Not done:** no new behaviour, and no test was added for the server wiring beyond the existing server tests, which cover the lockout through HTTP.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

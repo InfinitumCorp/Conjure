@@ -11,6 +11,7 @@ import { conjure, refine, ConjureError, ConjureCancelled } from "./engine.js";
 import { makeProvider, liveModelConfigured, mockMode, DEFAULT_OUT } from "./config.js";
 import { zipDeliverable } from "./zip.js";
 import { readJson, BodyTooLarge } from "./body.js";
+import { guardRequests } from "./guard.js";
 
 /** Answers a failed readJson: 413 when the body was over its limit, otherwise 400 for invalid JSON. */
 function bodyError(res, err) {
@@ -590,7 +591,7 @@ async function handleAdmin(req, res, url, who) {
   return json(res, 404, { error: "not found" });
 }
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer(guardRequests(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   res.setHeader("x-content-type-options", "nosniff");
   res.setHeader("x-frame-options", "DENY");
@@ -781,9 +782,9 @@ const server = http.createServer(async (req, res) => {
       refine({ dir, change: payload.change, provider, signal, onEvent }), `refine ${payload.dir}: ${payload.change.slice(0, 100)}`, geoAnnotation(req, payload, payload.change));
   }
   res.writeHead(404).end("not found");
-});
+}));
 
-const preview = http.createServer(async (req, res) => {
+const preview = http.createServer(guardRequests(async (req, res) => {
   if (req.method !== "GET") return res.writeHead(405).end();
   const url = new URL(req.url, "http://localhost");
   let rel;
@@ -803,7 +804,7 @@ const preview = http.createServer(async (req, res) => {
   if (parts.length === 3 && (parts[2] === "transcript.jsonl" || parts[2] === "conjure.json")) return res.writeHead(404).end("not found");
   if (parts[parts.length - 1] === "transcript.jsonl") return res.writeHead(404).end("not found");
   return serveFile(res, file);
-});
+}));
 
 server.listen(PORT, HOST, () => {
   const mode = mockMode() ? "test mode: scripted mock" : liveModelConfigured() ? `live: ${makeProvider().model}` : "NO LIVE MODEL: builds and forecasts are refused";

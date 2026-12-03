@@ -58,3 +58,31 @@ export class GuessGuard {
     }
   }
 }
+
+// Wraps an async HTTP request handler so that a throw or rejection inside it answers 500 instead of
+// becoming an unhandled promise rejection. Node exits on an unhandled rejection, so one request that
+// reached an unguarded path would take the whole server down. The log line carries the path only,
+// never the query string, because the query can carry ids or tokens.
+/**
+ * @param {(req: object, res: object) => Promise<unknown> | unknown} handler
+ * @param {(message: string) => void} [onError]
+ */
+export function guardRequests(handler, onError = (m) => console.error(m)) {
+  return (req, res) => {
+    Promise.resolve()
+      .then(() => handler(req, res))
+      .catch((err) => {
+        const path = String(req.url || "").split("?")[0];
+        onError(`request failed: ${req.method || "?"} ${path}: ${err?.stack || err}`);
+        try {
+          if (!res.headersSent) {
+            res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "internal error" }));
+          } else if (!res.writableEnded) {
+            res.end();
+          }
+        } catch {
+          // The socket is already gone; there is nobody left to answer.
+        }
+      });
+  };
+}
