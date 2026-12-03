@@ -1406,3 +1406,14 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - README test line updated to 475.
 - Tests: 475 passing, 0 failing (was 474; 1 new).
 - Open items unchanged from round 80: they still need William's decisions or services outside this clone.
+
+## Round 82 overnight build (2026-12-03): sweep of `conjure list` against hand-edited manifests; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 475 passing, 0 failing, 59 suites, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
+- **Checked by reading `src/cli.js` `list` (lines 81 to 103), after the round 81 fix:**
+  - The manifest read, `history` and `createdAt` lookup, and `JSON.parse` sit inside the per-folder `try`, so `null`, a number or a bad `history` skip that folder instead of stopping the list.
+  - The remaining fields are only read or printed: `m.verification?.ok`, `m.provider`, `m.intent` (template strings, no method calls), and `m.history.length` behind a truthy check. A non-string `at` only goes through `String()`, and an invalid date prints "Invalid Date" without throwing.
+  - No other crash path found, so nothing was changed.
+- **Open items unchanged from round 89:** items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
+- Tests: 475 passing, 0 failing (unchanged).
