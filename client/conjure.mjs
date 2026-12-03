@@ -57,6 +57,7 @@ export function formatForecast(prediction) {
   const r = prediction?.report;
   if (!r) {
     if (prediction?.status === "failed") return `Conjure™ couldn't finish this forecast: ${prediction.error || "unknown error"}.`;
+    if (prediction?.status === "cancelled") return `Conjure™ stopped forecasting "${prediction.question ?? ""}" before it finished.`;
     return `Conjure™ is forecasting "${prediction?.question ?? ""}" (round ${prediction?.round ?? 0} of ${prediction?.rounds ?? "?"}).`;
   }
   const pct = Math.round(r.probability * 100);

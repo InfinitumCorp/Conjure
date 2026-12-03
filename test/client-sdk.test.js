@@ -80,6 +80,13 @@ describe("formatForecast", () => {
     assert.equal(formatForecast({ status: "failed" }), "Conjure™ couldn't finish this forecast: unknown error.");
   });
 
+  test("a cancelled run says it stopped, not that it is still forecasting", () => {
+    assert.equal(
+      formatForecast({ status: "cancelled", question: "Will Acme renew?", round: 2, rounds: 5 }),
+      'Conjure™ stopped forecasting "Will Acme renew?" before it finished.',
+    );
+  });
+
   test("a run still in progress shows the question and the round", () => {
     assert.equal(formatForecast({ status: "running", question: "Will Acme renew?", round: 2, rounds: 5 }), 'Conjure™ is forecasting "Will Acme renew?" (round 2 of 5).');
     assert.equal(formatForecast(undefined), 'Conjure™ is forecasting "" (round 0 of ?).');

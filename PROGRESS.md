@@ -1649,3 +1649,13 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Still open, unchanged from round 89:** items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
 - **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo.
 - Tests: 509 passing, 0 failing (unchanged).
+
+## Round 21 overnight build (2026-12-03): fix: a cancelled forecast was posted as "is forecasting" in products
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree): 509 passing, 0 failing, 63 suites, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The round 89 open items (1 to 9) still need William's decisions or work in another repo, so none was taken.
+- **Bug** (`client/conjure.mjs` `formatForecast`, used by `handleMention` and the drop-in routes): a cancelled prediction has no report, and it fell through to the "still in progress" text. A product's chat therefore read `Conjure™ is forecasting "…" (round 2 of 5).` for a run the owner had stopped. Cancelled runs are set in `src/predict/service.js` (`cancel`, and the `catch` in `run`) and carry no report.
+- **Fix:** a `cancelled` status with no report now returns `Conjure™ stopped forecasting "<question>" before it finished.` The failed and in-progress texts are unchanged.
+- **Test** (`test/client-sdk.test.js`, 1 new in "formatForecast"): a cancelled run gives the stopped text.
+- **Not changed:** the client SDK copy in products is synced from this file (its header says so), so the fix reaches them on the next sync. `README.md` test line updated to 510.
+- Tests: 510 passing, 0 failing (was 509; 1 new).
