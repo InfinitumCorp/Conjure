@@ -373,6 +373,21 @@ Source: `STORE-LAUNCH-RULES.md` section 3 ("every app links its privacy policy i
 
 **Still open:** the Android privacy link in Settings or About; retention periods (William's decision); the release host and cleartext traffic; the store consent gate (section 5); the in-app Delete account control on Android; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
 
+## Round 41 (2026-12-03): store launch, Android backup limited to non-secret data
+
+Source: `STORE-LAUNCH-RULES.md` section 4 ("Back up only non-secret data"). The manifest set no backup attribute, so Android's default backed up the app's data, including the WebView cookie store that holds the sign-in session and sealed Cumulus ID token.
+
+- **`android/AndroidManifest.xml`**: `android:allowBackup="false"` on `<application>`. No backup of any kind is taken, so no secret can be copied into a backup. Nothing else in the manifest changed.
+- **`docs/play-data-safety.md`**: one sentence in the account data section saying the app does not back up its data, so the session cookies stay out of Android backups and device transfers.
+- **Test** (`test/play-data-safety.test.js`, 1 new): fails if `allowBackup` is removed or set to `true` in the manifest, or if the doc stops describing it.
+- Tests: 426 passing, 0 failing (was 425; 1 new).
+
+**Noticed, not changed:**
+- `AndroidManifest.xml` has a live-looking AdMob application ID (`ca-app-pub-7308175971826620~…`). Ads are off (`ADS_ENABLED = false`). Before ads are switched on, check that this is the owner's production ID and that the store rules' test-ID rule (section 3) is met for any build that serves ads.
+- Cleartext traffic (`usesCleartextTraffic="true"`) and the `http://localhost` release server are still open, as in round 35. They need the release host decision.
+
+**Still open:** the Android in-app Delete account control and its placement; the Android privacy link in Settings or About; retention periods (William's decision); the release host and cleartext traffic; the store consent gate (section 5); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

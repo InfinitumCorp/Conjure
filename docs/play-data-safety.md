@@ -41,7 +41,7 @@ Stored on the Conjure server for each signed-in account (`src/access.js`):
 - **Name**: the Cumulus ID username, or handle, or email address if no username is set. Note that the email address can be stored as the display name when no username exists, so the Console should declare **Email address** as well as **Name** if that case applies.
 - **Cumulus ID reference**: the Cumulus ID subject, kept so the same person returns to the same account. It is not shown to other users, and account ids are a keyed hash of it.
 - **Monthly build count** and the **plan** information used to limit builds.
-- **Sign-in session** cookies (signed, expiring) and the sealed Cumulus ID token cookie. These are set by the server and held by the WebView cookie store. They are needed for sign-in and are not used for advertising.
+- **Sign-in session** cookies (signed, expiring) and the sealed Cumulus ID token cookie. These are set by the server and held by the WebView cookie store. They are needed for sign-in and are not used for advertising. The Android app sets `android:allowBackup="false"`, so these cookies and the WebView's other local data are not copied into Android backups or device-to-device transfers.
 
 Data safety answer to give for this: **Personal info (name, email address if used as the name), User IDs (Cumulus ID reference, account id)**, collected for **account management** and **app functionality**, **not** shared for advertising, **encrypted in transit** (once the release server is https), and **deletable** (see below).
 

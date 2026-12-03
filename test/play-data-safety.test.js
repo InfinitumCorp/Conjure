@@ -28,6 +28,12 @@ describe("docs/play-data-safety.md matches the Android manifest", () => {
     assert.doesNotMatch(manifest, /LOCATION|CONTACTS|CAMERA|RECORD_AUDIO|READ_EXTERNAL|WRITE_EXTERNAL|AD_ID|READ_PHONE/);
   });
 
+  test("the app is not backed up, so sign-in cookies stay out of Android backups (store rule: back up only non-secret data)", () => {
+    assert.match(manifest, /<application\b[^>]*\bandroid:allowBackup="false"/);
+    assert.doesNotMatch(manifest, /android:allowBackup="true"/);
+    assert.match(doc, /android:allowBackup="false"/);
+  });
+
   test("targetSdk is at least 35 and the doc says so", () => {
     const m = /android:targetSdkVersion="(\d+)"/.exec(manifest);
     assert.ok(m, "targetSdkVersion not found");
