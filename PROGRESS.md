@@ -742,3 +742,10 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Other section 3 and 4 items re-checked:** no iOS target in this repo, so the `PrivacyInfo.xcprivacy`, ATT and `NS...UsageDescription` items do not apply here. The Android App Bundle item is still blocked on the Gradle or bundletool decision. The UMP consent item applies only once ads are enabled.
 - **Not changed, and why:** every other open item still needs a decision from William or access outside this repo (see round 73). No unblocked item could be built and verified offline, so this round adds only this log entry.
 - Tests: 458 passing, 0 failing (unchanged).
+
+## Round 81 (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the committed tree (`0e33dce`, branch `feat/conjure-build-2026-12-03`): 458 passing, 0 failing, no hang.
+- **Unsafe-pattern sweep over `src/`:** searched for `Math.random(`, `eval(`, `new Function(`, `execSync(`, `shell: true` and `md5` hashing. No hits in shipped code. The one `crypto.randomUUID()` hit (`src/predict/vendor/llm.ts`, a proposal id) is a vendored copy and not a security token.
+- **Not changed, and why:** the open items are the same as round 80. Each needs a decision from William or access outside this repo (listed in round 73). No unblocked item could be built and verified offline, so this round adds only this log entry.
+- Tests: 458 passing, 0 failing (unchanged).
