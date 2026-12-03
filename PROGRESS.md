@@ -930,3 +930,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.
 - **Not changed, and why:** the same as rounds 92 to 100. No item can be built and verified offline without a decision, a credential, or work in another repo. This round adds only this entry.
 - Tests: 469 passing, 0 failing (unchanged).
+
+## Round 22 overnight build (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` (`node --test test/`) on `feat/conjure-build-2026-12-03`: 469 passing, 0 failing.
+- **Brief top priority (Cognito):** still no Cognito sign-in path; `test/cognito-removed.test.js` guards it.
+- **Sign-in screen (rules section 1):** `src/server.js` `loginPage` offers "Sign in with Cumulus ID" and "Create a Cumulus ID", and names Google and Apple only from `socialProviders(CID.issuer)` (`src/cid.js`), so nothing is hard-coded as available.
+- **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.
+- **Not changed, and why:** no unblocked item could be finished and verified offline. This round adds only this entry.
+- Tests: 469 passing, 0 failing (unchanged).
