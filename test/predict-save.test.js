@@ -51,3 +51,26 @@ test("a failed save leaves no temp file and the next save still works", async ()
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a corrupt run record is skipped on load, named in the warning, and the good records still load", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "conjure-predict-load-"));
+  const warnings = [];
+  const realWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(" "));
+  try {
+    const good = record("pr_good", 7);
+    fs.writeFileSync(path.join(dir, "pr_good.json"), JSON.stringify(good));
+    fs.writeFileSync(path.join(dir, "pr_cut.json"), '{"id":"pr_cut","status":"do');
+    const svc = new PredictionService({ dir, concurrency: 1 });
+    await svc.load();
+    assert.equal(svc.records.get("pr_good")?.n, 7, "a valid record still loads");
+    assert.equal(svc.records.has("pr_cut"), false, "a corrupt record is not shown");
+    assert.deepEqual(svc.skipped, ["pr_cut.json"]);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /pr_cut\.json is not valid JSON/);
+    assert.equal(fs.readFileSync(path.join(dir, "pr_cut.json"), "utf8"), '{"id":"pr_cut","status":"do', "the corrupt file is left as it is");
+  } finally {
+    console.warn = realWarn;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -89,6 +89,8 @@ export class PredictionService extends EventEmitter {
     // (question, { signal }) => research result; set when web search is available.
     this.research = research;
     this.records = new Map();
+    // File names of records that failed to load (not valid JSON); they are not shown.
+    this.skipped = [];
     this.queue = [];
     this.running = 0;
     this.writing = Promise.resolve();
@@ -103,7 +105,11 @@ export class PredictionService extends EventEmitter {
         // A run cut off by a restart can't resume mid-round; mark it so callers aren't left waiting.
         if (rec.status === "queued" || rec.status === "running") Object.assign(rec, { status: "failed", error: "the server restarted during this run; start it again", finishedAt: new Date().toISOString() });
         this.records.set(rec.id, rec);
-      } catch {}
+      } catch {
+        // Skipped, not loaded: the run is not shown. Say so on the server log so the loss is visible.
+        this.skipped.push(f);
+        console.warn(`conjure: prediction record ${f} is not valid JSON and was not loaded`);
+      }
     }
   }
 

@@ -1612,3 +1612,14 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not changed, same pattern:** `src/settings.js` `save()` (`settings.json.<pid>.tmp`, no queue). Two geo-routing toggles at once could hit the same race. It is one call per toggle in the UI, so it was left for a later round; the same fix applies.
 - README test line updated to 503.
 - Tests: 503 passing, 0 failing (was 501; 2 new).
+
+## Round 18 overnight build (2026-12-03): a corrupt prediction run record is logged, not dropped silently
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 505 passing, 0 failing.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The round 89 open items (1 to 9) are unchanged and still need William's decisions or work in another repo, so none was taken.
+- **Bug** (`src/predict/service.js` `load`): a run record that is not valid JSON (for example a file cut off by a crash mid-write) was skipped with an empty `catch`. The run then vanished from the prediction list with no log line, so the loss could not be seen. Round 17 noted this and left it as it was; this round makes it visible.
+- **Fix:** the skipped file name is kept in `service.skipped` and a `console.warn` names it. The file itself is not touched, and valid records load as before.
+- **Test** (`test/predict-save.test.js`, 1 new): a valid record and a truncated one are written to a temp dir; the valid one loads, the truncated one is not shown, is listed in `skipped`, produces exactly one warning naming it, and its bytes are unchanged.
+- **Not changed:** the same empty `catch` in `src/server.js` `history()` and `src/cli.js` `list` (both only skip one row of a list, and the CLI is a local tool).
+- README test line updated to 506.
+- Tests: 506 passing, 0 failing (was 505; 1 new).
