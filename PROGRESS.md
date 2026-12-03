@@ -853,3 +853,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Brief CSP (round 45):** the report-only policy is in place with exactly the two Amplitude hosts in `connect-src`. Nothing enforced, so no page changed.
 - **Not changed, and why:** every item left on the round 89 and round 91 lists needs William's decision (release host, consent gate, AdMob IDs, retention, native Delete account placement, App Bundle and signing, `ACCESS_NETWORK_STATE`) or work in the infinitum-nexus repo (Cumulus ID provider hint, locales). None can be done offline without inventing a value or changing the layout, so this round adds only this entry.
 - Tests: 468 passing, 0 failing (unchanged).
+
+## Round 93 (2026-12-03): sweep of the deletion page and endpoint; baseline green, no code changed
+
+- **Baseline:** `npm test` on the branch: 468 passing, 0 failing, no hang.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path; `test/cognito-removed.test.js` guards it.
+- **Deletion page flow (`public/account-delete.html`):** the button posts `{"confirm":"DELETE"}` as JSON with the same-origin credentials the endpoint needs. It shows the server's `error` text for 400, 403 and 409, and a sign-in prompt for 401. No defect found.
+- **Local mode (`src/server.js` `principal`, `LOCAL`):** with no access store, the caller is `kind: "staff"`, so `POST /api/account/delete` returns 403 before any folder is touched. The local build folder cannot be removed through this route.
+- **Not changed, and why:** the open items are still the round 89 list (items 1 to 9), each needing William's decision or access outside this repo. No unblocked item could be built and verified offline without inventing a value or changing the layout, so this round adds only this log entry.
+- Tests: 468 passing, 0 failing (unchanged).
