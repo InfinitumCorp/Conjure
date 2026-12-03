@@ -795,10 +795,11 @@ const preview = http.createServer(async (req, res) => {
   const file = confined(OUT, rel);
   if (!file) return res.writeHead(400).end("bad path");
   // Paths are /<space>/<deliverable>/<file>. Run records stay private: only the deliverable's own files are served.
-  const parts = rel.split("/");
+  // Judge the resolved path, not the raw string: %2F makes one URL segment that can resolve to a run record.
+  const parts = path.relative(OUT, file).split(path.sep);
   if (parts.length < 3 || !SPACE_RE.test(parts[0])) return res.writeHead(404).end("not found");
   if (parts.length === 3 && (parts[2] === "transcript.jsonl" || parts[2] === "conjure.json")) return res.writeHead(404).end("not found");
-  if (path.basename(rel) === "transcript.jsonl") return res.writeHead(404).end("not found");
+  if (parts[parts.length - 1] === "transcript.jsonl") return res.writeHead(404).end("not found");
   return serveFile(res, file);
 });
 

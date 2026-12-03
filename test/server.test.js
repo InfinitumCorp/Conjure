@@ -218,6 +218,9 @@ describe("server with sign-in (CONJURE_ACCESS_TOKEN set)", () => {
     assert.equal((await fetch(`${s.preview}/${done.dir}/index.html`)).status, 404, "builds are only served under their account's space");
     assert.equal((await fetch(`${s.preview}/${space}/${done.dir}/conjure.json`)).status, 404);
     assert.equal((await fetch(`${s.preview}/${space}/${done.dir}/transcript.jsonl`)).status, 404);
+    // %2F is one URL segment, so "x%2F..%2Fconjure.json" resolves to the run record and must be refused too.
+    assert.equal((await fetch(`${s.preview}/${space}/${done.dir}/x%2F..%2Fconjure.json`)).status, 404);
+    assert.equal((await fetch(`${s.preview}/${space}/${done.dir}/x%2F..%2Ftranscript.jsonl`)).status, 404);
     assert.equal((await fetch(`${s.preview}/..%2F..%2Fpackage.json`)).status, 400);
     const zip = await fetch(`${s.base}/api/download?dir=${done.dir}`, { headers: { cookie } });
     assert.equal(zip.status, 200);
