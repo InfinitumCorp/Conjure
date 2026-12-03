@@ -3,8 +3,9 @@
 // theinfinitumcorp@gmail.com; it lives only in server env / Worker secrets, never in clients.
 //
 // "auto/best": the model is never hard-coded. The model list is fetched (cached ~6 h) and ranked:
-//   smart ("best"): newest Gemini Pro, then newest Flash, then Gemma (largest)
-//   fast  ("auto"): newest Flash-Lite, then newest Flash, then Gemma
+//   smart ("best"): gemini-4-*, newest Flash (stable first), newest Pro, gemma-4-31b-it, Flash-Lite, small Gemma
+//   fast  ("auto"): newest Flash-Lite (stable first), small Gemma, big Gemma, then newest Flash
+// The free tier has no Pro quota (429 limit 0 -> cooled 24 h); Flash 503 "high demand" -> cooled 60 s.
 // A failing model (429, 403, 404, 5xx, timeout, ...) is cooled down and the next ranked model is
 // tried; when all fail, GoogleUnavailable is thrown so the caller falls through to its other providers.
 // A geo-block (400 "User location is not supported", e.g. Russia) cools the whole host for 1 hour.
@@ -19,7 +20,13 @@ const LIST_TTL_MS = 6 * 3600_000;
 const LIST_RETRY_MS = 5 * 60_000;
 const HOST_GEO_MS = 3600_000;
 
-const EXCLUDE = /embed|tts|image|imagen|audio|live|robotics|computer-use|aqa|veo|lyria|learnlm|tuning|vision-only/i;
+// Models that list but can never answer a chat turn (live-tested): speech, image, music, agents, embeddings...
+export const EXCLUDE = /embed|tts|image|imagen|nano-banana|lyria|omni|transcribe|robotics|computer-use|antigravity|deep-research|customtools|live|audio|aqa|veo|learnlm|tuning|vision-only/i;
+
+// Cool-down lengths. A zero-quota 429 means the free tier has no quota for that model at all (Pro).
+const COOL_QUOTA_ZERO_MS = 24 * 3600_000;
+const COOL_BUSY_MS = 60_000;
+const ZERO_QUOTA = /limit:\s*0\b|"?quotaValue"?\s*[:=]\s*"?0"?(?![\d.])|check your plan and billing/i;
 
 export class GoogleUnavailable extends Error {
   constructor(message, tried = []) {
@@ -42,7 +49,8 @@ function describe(id) {
   };
   let family;
   if (/^gemini-/.test(id)) {
-    family = /flash-lite/.test(id) ? "flashlite" : /flash/.test(id) ? "flash" : /pro/.test(id) ? "pro" : null;
+    // Gemini 4 models are gemini-4-<element> (argon, carbon, hydrogen, neon): no pro/flash word.
+    family = /flash-lite/.test(id) ? "flashlite" : /flash/.test(id) ? "flash" : /pro/.test(id) ? "pro" : /^gemini-4-[a-z]+$/.test(id) ? "gemini4" : null;
   } else if (/^gemma-/.test(id)) family = "gemma";
   if (!family) return null;
   const latest = /-latest$/.test(id);
@@ -56,7 +64,7 @@ const byNewest = (a, b) => b.stable - a.stable || b.version - a.version || b.siz
 
 /** @param {{name:string, supportedGenerationMethods?:string[]}[]} models raw /models entries */
 export function rankModels(models) {
-  const fams = { pro: [], flash: [], flashlite: [], gemma: [] };
+  const fams = { gemini4: [], pro: [], flash: [], flashlite: [], gemma: [] };
   for (const m of models ?? []) {
     const id = stripPrefix(m?.name ?? m?.id ?? m ?? "");
     const methods = m?.supportedGenerationMethods;
@@ -67,7 +75,56 @@ export function rankModels(models) {
   }
   for (const k of Object.keys(fams)) fams[k].sort(byNewest);
   const ids = (...ks) => [...new Set(ks.flatMap((k) => fams[k].map((d) => d.id)))];
-  return { smart: ids("pro", "flash", "gemma"), fast: ids("flashlite", "flash", "gemma") };
+  const gemma = fams.gemma.map((d) => d.id); // newest version first, biggest first
+  // Fast order wants the small Gemma first: newest version, then smallest size.
+  const gemmaSmallFirst = [...fams.gemma].sort((a, b) => b.version - a.version || a.size - b.size || (a.id < b.id ? -1 : 1)).map((d) => d.id);
+  const uniq = (a) => [...new Set(a)];
+  return {
+    // best: Gemini 4, Flash, Pro, biggest Gemma, Flash-Lite, then the other Gemma
+    smart: uniq([...ids("gemini4", "flash", "pro"), ...gemma.slice(0, 1), ...ids("flashlite"), ...gemma.slice(1)]),
+    // auto: Flash-Lite, small Gemma first, big Gemma, then Flash
+    fast: uniq([...ids("flashlite"), ...gemmaSmallFirst, ...ids("flash")]),
+  };
+}
+
+/** Drops one leading <thought>..</thought> / <think>..</think> block (Gemma 4 opens every reply with one). */
+export const stripThought = (text) => String(text ?? "").replace(/^\s*<(thought|think)>[\s\S]*?<\/\1>\s*/i, "");
+
+/** Streaming version: feed deltas to push(); text is held back until the closing tag (or proven absent). */
+export class ThoughtStripper {
+  constructor() {
+    this.buf = "";
+    this.done = false;
+  }
+  push(delta) {
+    if (this.done) return delta;
+    this.buf += delta;
+    const lead = this.buf.replace(/^\s+/, "");
+    const open = lead.match(/^<(thought|think)>/i);
+    if (!open) {
+      // Could still become an opening tag: wait while the buffer is a prefix of one.
+      const l = lead.toLowerCase();
+      if (l && ("<thought>".startsWith(l) || "<think>".startsWith(l))) return "";
+      this.done = true;
+      return this.take();
+    }
+    const close = this.buf.search(new RegExp(`</${open[1]}>`, "i"));
+    if (close < 0) return "";
+    this.done = true;
+    this.buf = this.buf.slice(close + open[1].length + 3).replace(/^\s+/, "");
+    return this.take();
+  }
+  take() {
+    const out = this.buf;
+    this.buf = "";
+    return out;
+  }
+  /** Call at end of stream: whatever is still buffered (an unterminated block is dropped). */
+  end() {
+    if (this.done) return "";
+    this.done = true;
+    return /^\s*<(thought|think)>/i.test(this.buf) ? "" : this.take();
+  }
 }
 
 const sleepless = () => Date.now();
@@ -167,6 +224,7 @@ export class GoogleRouter {
       if (res.ok) {
         const out = await res.json().catch(() => null);
         const msg = out?.choices?.[0]?.message;
+        if (msg && typeof msg.content === "string") msg.content = stripThought(msg.content); // Gemma 4 thinks out loud first
         if (msg && (msg.tool_calls?.length || (typeof msg.content === "string" && msg.content.trim()))) return { ...out, model };
         tried.push(`${model}: empty reply`);
         this.coolDown(model, 30_000);
@@ -179,7 +237,11 @@ export class GoogleRouter {
         break;
       }
       const retryAfter = Number(res.headers?.get?.("retry-after"));
-      if (res.status === 429) this.coolDown(model, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 60_000);
+      if (res.status === 429) {
+        // Zero quota (the free tier has no Pro): not coming back today. Otherwise honour Retry-After.
+        const ms = ZERO_QUOTA.test(text) ? COOL_QUOTA_ZERO_MS : Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : COOL_BUSY_MS;
+        this.coolDown(model, ms);
+      } else if (res.status === 503) this.coolDown(model, COOL_BUSY_MS); // "high demand": move on, try again in a minute
       else if (res.status === 403 || res.status === 404) this.coolDown(model, 30 * 60_000);
       else if (res.status === 401) this.coolDown(model, 10 * 60_000);
       else if (res.status === 400) this.coolDown(model, 5 * 60_000);
