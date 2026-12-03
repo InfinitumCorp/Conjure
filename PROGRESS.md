@@ -1329,3 +1329,14 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Still open, unchanged from round 72:** every item needs a decision from William or access outside this repo: the release host and `usesCleartextTraffic`; the HRVST consent gate; the AdMob IDs; retention periods; the native Android Delete account and Settings/About privacy control; the App Bundle and signing; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus); the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` check; and the eight untranslated locales (`scripts/translate.ts` in infinitum-nexus).
 - **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 472 passing, 0 failing (unchanged).
+
+## Round 74 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 472 passing, 0 failing, 59 suites, exit 0.
+- **Brief top priority (Cognito):** still removed. `test/cognito-removed.test.js` guards it, and the `cognito` drop check in `test/cid.test.js` covers the provider list.
+- **Unfinished-marker sweep (`src/`, `client/`, `public/`, `android/src`, `android/res`, `scripts/`, `deploy/`):** no stubs or open TODOs in shipped code. The only TODO-style notes are the two Android build-tool comments (`AdsConfig.java`, `AmplitudeConfig.java`), which describe the Gradle-free build and are not open work. The "placeholder" hits are HTML `placeholder` attributes and a checksum constant in `deploy/aws/deploy.mjs`.
+- **Client SDK (`client/conjure.mjs`, `client/conjure.d.mts`):** the exported functions and the `ConjureClient` methods match between the implementation and the declaration file, and the README setup example uses only exported names.
+- **Refine on a damaged manifest (`src/engine.js` `refine`):** a `conjure.json` holding `null` still reaches `manifest.intent` inside the try. It emits an `error` event and rethrows, so the run fails cleanly with a raw "Cannot read properties of null" message. Round 73 judged this low value, and this round agrees, so no guard was added.
+- **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** nothing unblocked can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 472 passing, 0 failing (unchanged).
