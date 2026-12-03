@@ -98,6 +98,21 @@ export class AccessStore {
     return { kind: "user", id: u.id, name: u.name, role: "user" };
   }
 
+  /**
+   * Deletes a person's Conjure account: the record (name and Cumulus ID link), its monthly build
+   * count and therefore its sign-in, since sessions are only honoured for a listed account. Owners
+   * and product keys are not user accounts and are never removed here.
+   */
+  async deleteUser(principal) {
+    if (principal?.kind !== "user") return false;
+    const before = this.data.users.length;
+    this.data.users = this.data.users.filter((u) => u.id !== principal.id);
+    if (this.data.users.length === before) return false;
+    if (this.data.builds) delete this.data.builds[principal.id];
+    await this.save();
+    return true;
+  }
+
   productByKey(key) {
     if (!key?.startsWith("cjp_")) return null;
     const h = sha(key);

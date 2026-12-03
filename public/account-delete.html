@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delete your Conjure account</title>
+<style>
+  body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:#111;background:#fff}
+  main{max-width:640px;margin:0 auto;padding:48px 20px}
+  h1{font-size:28px;margin:0 0 16px}
+  h2{font-size:18px;margin:32px 0 8px}
+  p,li{color:#333}
+  button{padding:14px 20px;border:1px solid #111;border-radius:0;background:#111;color:#fff;font:inherit;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  a{color:#111}
+  #status{margin-top:16px}
+  footer{padding:22px 20px;border-top:1px solid #ddd;font-size:13px;color:#666}
+</style>
+</head>
+<body>
+<main>
+  <h1>Delete your Conjure account</h1>
+  <p>Deleting your account removes your Conjure account record, your monthly build count and every build you have made in Conjure. It does not delete your Cumulus ID, which is managed separately at <a href="https://id.cumuluscloud.app">id.cumuluscloud.app</a>.</p>
+
+  <h2>Delete it now</h2>
+  <p>Sign in to Conjure with your Cumulus ID first. Then use the button below. Builds in progress must finish or be stopped before the account can be deleted.</p>
+  <p><a href="/login">Sign in to Conjure</a></p>
+  <p><button id="delete" type="button">Delete my Conjure account</button></p>
+  <p id="status" role="status"></p>
+
+  <h2>Or ask us</h2>
+  <p>If you cannot sign in, email <a href="mailto:info@infinitumcorporation.ai?subject=Delete%20my%20Conjure%20account">info@infinitumcorporation.ai</a> from the address on your Cumulus ID and ask us to delete your Conjure account. We will confirm once it is done.</p>
+</main>
+<footer>Conjure<sup>™</sup> · Infinitum Corporation</footer>
+<script>
+  (function () {
+    var button = document.getElementById("delete");
+    var status = document.getElementById("status");
+    button.addEventListener("click", function () {
+      if (!window.confirm("Delete your Conjure account and all of its builds? This cannot be undone.")) return;
+      button.disabled = true;
+      status.textContent = "Deleting…";
+      fetch("/api/account/delete", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ confirm: "DELETE" }),
+        credentials: "same-origin"
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          if (r.ok && data.deleted) {
+            status.textContent = "Your Conjure account has been deleted.";
+            return;
+          }
+          button.disabled = false;
+          status.textContent = r.status === 401
+            ? "Sign in to Conjure first, then delete the account."
+            : (data.error || "Could not delete the account. Try again later.");
+        });
+      }).catch(function () {
+        button.disabled = false;
+        status.textContent = "Could not reach Conjure. Check your connection and try again.";
+      });
+    });
+  })();
+</script>
+</body>
+</html>

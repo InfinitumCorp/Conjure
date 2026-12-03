@@ -589,6 +589,8 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith("/api/")) res.setHeader("cache-control", "no-store");
 
   if (req.method === "GET" && url.pathname === "/healthz") return json(res, 200, { ok: true });
+  // Public account-deletion page (Google Play needs a web URL for deletion requests). No sign-in needed to read it.
+  if (req.method === "GET" && url.pathname === "/account/delete") return serveFile(res, path.join(PUBLIC, "account-delete.html"));
   if (req.method === "GET" && STATIC.has(url.pathname)) {
     return serveFile(res, path.join(PUBLIC, url.pathname.slice(1)));
   }
@@ -625,6 +627,30 @@ const server = http.createServer(async (req, res) => {
   // count, so another site cannot sign people out.
   if (url.pathname === "/logout" && (req.method === "POST" || (req.method === "GET" && req.headers["sec-fetch-site"] === "same-origin"))) {
     return logout(req, res);
+  }
+  // Delete this person's account and their builds (Apple 5.1.1(v), Google Play). Refused while a run is
+  // in progress, and only with {"confirm":"DELETE"} so a stray POST can't remove anything.
+  if (req.method === "POST" && url.pathname === "/api/account/delete") {
+    if (who.kind !== "user") return json(res, 403, { error: "only a Conjure user account can be deleted here" });
+    let payload;
+    try {
+      payload = await readJson(req);
+    } catch {
+      return json(res, 400, { error: "invalid JSON" });
+    }
+    if (payload?.confirm !== "DELETE") return json(res, 400, { error: 'send {"confirm":"DELETE"} to delete the account' });
+    const space = access.spaceFor(who);
+    if (jobsOf(space).length) return json(res, 409, { error: "stop your build in progress, then delete the account" });
+    await fs.rm(spaceDir(space), { recursive: true, force: true });
+    await access.deleteUser(who);
+    plans.forget(who.id);
+    const s = isSecure(req) ? "; Secure" : "";
+    res.setHeader("set-cookie", [
+      `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${s}`,
+      `${TOKEN_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${s}`,
+      `${WHO_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${s}`,
+    ]);
+    return json(res, 200, { deleted: true });
   }
   // Who is signed in, for the account bar (window.CumulusBar.setProfile).
   if (req.method === "GET" && url.pathname === "/api/me") {

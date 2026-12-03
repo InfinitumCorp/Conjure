@@ -273,6 +273,27 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - Tests: 388 passing, 0 failing (was 381; the count includes this round's 7 new tests).
 - Offline sweep: no open offline milestone item. M5, M6 and M7 still need live services, credentials or AWS changes.
 
+## Round 34 (2026-12-03): store launch, account deletion (server and web page)
+
+Source: `STORE-LAUNCH-RULES.md` section 2 (Apple 5.1.1(v), Google Play account-deletion policy). The brief asks for one store item per round; this is the first one that applies to this repo. The earlier offline milestone sweep did not list it because it sits outside `MILESTONES.md`.
+
+- **Server: `POST /api/account/delete`** (`src/server.js`, `AccessStore.deleteUser` in `src/access.js`)
+  - Only a user account may call it. Owners and product keys get 403.
+  - It needs `{"confirm":"DELETE"}` as a JSON body, the same CSRF and content-type checks as every other POST. Anything else gets 400.
+  - It is refused with 409 while one of the account's builds is running, so the build is not deleted under a live run.
+  - On success it removes the account's build folder, its record (name and Cumulus ID link), its monthly build count and its plan cache entry. It clears the session, token and who cookies. A deleted account's session is refused because `bySession` requires a listed account.
+  - Decision: signing in again with the same Cumulus ID creates a new, empty account. Deleting does not block re-registration. The account id is a keyed hash of the cid, so the old id is never reused for anything but the same person.
+- **Public deletion page: `GET /account/delete`** (`public/account-delete.html`, served before the sign-in gate)
+  - Explains what is deleted and what is not (the Cumulus ID itself stays with Cumulus). It has a button that calls the endpoint, and a support address that is already in the code (`info@infinitumcorporation.ai`).
+- **Tests** (`test/accounts.test.js`, new describe "deleting an account", 8 tests): the store removes only user accounts and their sessions stop working, and the Cumulus ID is not left on disk; the page is public; a missing confirmation or wrong content type is refused; the owner cannot delete through this call; a running build blocks deletion; deletion removes the build, the sign-in and the cookies; other accounts are untouched; signing in again gives an empty account.
+  - Tests: 396 passing, 0 failing (was 388).
+
+**Still open for this item (not done this round):**
+- The in-app **Delete account** control under Settings, then Account. The web app has no account or settings screen to put it in, and the brief says not to change the existing UI layout, so it needs a decision on where it goes. The endpoint it would call is in place.
+- Play data-safety doc (`docs/play-data-safety.md`): it has to match what the code collects, so it should be written after the consent decision in section 5 of the store rules.
+- Cumulus ID `provider=google|apple` hint and the direct Google and Apple buttons: those are in infinitum-nexus, outside this repo.
+- **Store consent gate (section 5, for William's decision):** this repo has no HRVST collection code; `hrvst` appears only as a product slug in `src/access.js` (`KNOWN_PRODUCTS`) and its keys call the `/v1` API. Nothing here needs an HRVST consent gate. What does need a store disclosure: Amplitude page views and sessions (web and Android), and the Cumulus ID account. AdMob/UMP and ATT apply only if `android/src/com/conjure/app/AdsConfig.java` serves ads with a real unit ID; check that before the review. Nothing was changed for this.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

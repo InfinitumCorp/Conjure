@@ -302,3 +302,100 @@ describe("plan lookup", () => {
     }
   });
 });
+
+describe("deleting an account", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "conjure-delete-"));
+
+  test("the store removes only user accounts, and their sign-in stops working", async () => {
+    const store = await new AccessStore({ file: path.join(tmpDir, "unit", "access.json"), ownerToken: TOKEN }).load();
+    const alice = await store.userByCid({ cid: "cid_unit_alice", username: "alice" });
+    const bob = await store.userByCid({ cid: "cid_unit_bob", username: "bob" });
+    await store.countBuild(alice);
+    const cookie = store.sessionFor(alice);
+    assert.equal(store.bySession(cookie)?.id, alice.id);
+
+    assert.equal(await store.deleteUser(store.owner()), false, "the owner is not a user account");
+    assert.equal(await store.deleteUser(undefined), false);
+    assert.equal(await store.deleteUser(alice), true);
+    assert.equal(await store.deleteUser(alice), false, "a second delete finds nothing");
+    assert.equal(store.bySession(cookie), null, "the deleted account's session is refused");
+    assert.deepEqual(store.listUsers().map((u) => u.id), [bob.id], "other accounts stay");
+    assert.equal(store.data.builds?.[alice.id], undefined, "its build count is gone");
+    const onDisk = JSON.parse(fs.readFileSync(path.join(tmpDir, "unit", "access.json"), "utf8"));
+    assert.doesNotMatch(JSON.stringify(onDisk), /cid_unit_alice/, "the Cumulus ID is not left on disk");
+  });
+
+  let s, hub, owner, alice, bob, aliceSpace, aliceDir;
+  before(async () => {
+    hub = await fakeCumulus();
+    s = await startServer({
+      CONJURE_ACCESS_TOKEN: TOKEN, CID_ISSUER: hub.url, CONJURE_BILLING_URL: hub.url, CID_OWNERS: "cid_owner",
+      CONJURE_OUT: path.join(tmpDir, "out"), CONJURE_DATA: path.join(tmpDir, "data"), CONJURE_MOCK_DELAY: "120",
+    });
+    owner = await signIn(s.base, "owner");
+    alice = await signIn(s.base, "alice");
+    bob = await signIn(s.base, "bob");
+    const r = await post(s, alice, "/api/conjure", { intent: "a coin flipper" });
+    const done = (await readStream(r)).find((e) => e.type === "done");
+    assert.ok(done, "alice's build finished");
+    aliceDir = done.dir;
+    aliceSpace = (await status(s, alice)).previewBase.split("/").pop();
+    await post(s, bob, "/api/conjure", { intent: "a bob build" }).then(readStream);
+  });
+  after(() => {
+    s?.stop();
+    hub?.close();
+  });
+
+  test("the deletion page is public, so it can be linked from the store listing", async () => {
+    const r = await fetch(`${s.base}/account/delete`, { redirect: "manual" });
+    assert.equal(r.status, 200);
+    const html = await r.text();
+    assert.match(html, /Delete your Conjure account/);
+    assert.match(html, /\/api\/account\/delete/);
+  });
+
+  test("the delete call needs an explicit confirmation and a JSON body", async () => {
+    assert.equal((await post(s, alice, "/api/account/delete", {})).status, 400);
+    assert.equal((await post(s, alice, "/api/account/delete", { confirm: "yes" })).status, 400);
+    assert.equal((await fetch(`${s.base}/api/account/delete`, { method: "POST", headers: { cookie: alice, "content-type": "text/plain" }, body: '{"confirm":"DELETE"}' })).status, 415);
+    assert.equal((await (await get(s, alice, "/api/history")).json()).some((h) => h.dir === aliceDir), true, "nothing was removed");
+  });
+
+  test("the owner cannot delete the owner account through this call", async () => {
+    assert.equal((await post(s, owner, "/api/account/delete", { confirm: "DELETE" })).status, 403);
+    assert.equal((await get(s, owner, "/api/me")).status, 200);
+  });
+
+  test("a build in progress blocks deletion until it is stopped", async () => {
+    assert.equal(await startDetached(s, alice, "a slow stopwatch"), 200);
+    await wait(50);
+    assert.equal((await post(s, alice, "/api/account/delete", { confirm: "DELETE" })).status, 409);
+    await post(s, alice, "/api/cancel");
+    await settle(s, alice);
+  });
+
+  test("deleting removes the account's builds and sign-in and clears its cookies", async () => {
+    const r = await post(s, alice, "/api/account/delete", { confirm: "DELETE" });
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { deleted: true });
+    const cleared = r.headers.getSetCookie().filter((c) => /^conjure_(session|cid|who)=;.*Max-Age=0/.test(c));
+    assert.equal(cleared.length, 3, "session, token and who cookies are cleared");
+
+    assert.equal((await get(s, alice, "/api/me")).status, 401, "the old session no longer works");
+    assert.equal((await fetch(`${s.preview}/${aliceSpace}/${aliceDir}/index.html`)).status, 404, "the build is gone");
+    assert.equal((await fs.promises.stat(path.join(tmpDir, "out", aliceSpace)).catch(() => null)), null, "the build folder is removed");
+  });
+
+  test("other accounts are untouched by the deletion", async () => {
+    assert.equal((await get(s, bob, "/api/me")).status, 200);
+    const mine = await (await get(s, bob, "/api/history")).json();
+    assert.equal(mine.length, 1, "bob's build is still there");
+    assert.equal((await post(s, owner, "/api/account/delete", { confirm: "DELETE" })).status, 403);
+  });
+
+  test("signing in again starts a new, empty account", async () => {
+    const again = await signIn(s.base, "alice");
+    assert.deepEqual(await (await get(s, again, "/api/history")).json(), []);
+  });
+});
