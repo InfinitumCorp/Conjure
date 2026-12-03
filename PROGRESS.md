@@ -1015,3 +1015,22 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Residual account-deletion gap (round 29) re-read:** an empty folder can still be left by a deletion that finishes during the `fs.mkdir` in `POST /api/conjure`. Moving the mkdir after the job registration would change the build path's ordering, which the round 27 guarantee depends on. It was not changed in an unattended round; it needs a deliberate refactor with a test hook.
 - **Not changed, and why:** no unblocked item could be built and verified offline in one small increment. This round adds only this entry.
 - Tests: 470 passing, 0 failing (unchanged).
+
+## Round 34 overnight build (2026-12-03): fix: a refused build no longer leaves a space folder, which closes the round 29 residual
+
+- **Fix** (`src/server.js`, `POST /api/conjure`): the handler called `fs.mkdir(spaceDir(space))` before `runJob`. That ran before the allowance (402), concurrency (409) and capacity (503) checks, so every refused request left an empty folder for the account. It also was the last open leftover from the round 27 deletion race: a deletion finishing during that `mkdir` recreated the folder for a deleted account.
+- The mkdir is removed. The engine already creates the run's folder when the run starts (`Workspace.init` in `src/engine.js`, which creates the space folder recursively). That happens after `runJob` has registered the job, so deletion sees the running build and refuses, which is the guarantee round 27 relies on. Planning failures before that point also leave no folder now.
+- **Test** (`test/accounts.test.js`, "monthly build allowance", 1 new): a Free account over its builds gets 402 and its space folder does not exist afterwards. The earlier version of the handler created that folder, so this assertion fails on the old code. (Reasoned from the code, not run against the old code.)
+- Round 29's residual is closed. Round 33's note asked for a test hook around the mkdir; the removal makes that unnecessary.
+- Tests: 471 passing, 0 failing (was 470; 1 new).
+
+**Still open (round 89 list):** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.
+
+## Round 35 overnight build (2026-12-03): commit the round 34 fix; baseline green
+
+- **Found:** the round 34 change (`src/server.js` mkdir removal, its test in `test/accounts.test.js`, the README count and this log) was still uncommitted in the working tree. The last commit was round 33.
+- **Checked:** `src/engine.js` creates the run folder with `Workspace.init()` (recursive `mkdir`, `src/workspace.js:15`) after `runJob` registers the job, so nothing depends on the removed `mkdir`.
+- **Action:** ran `npm test` on the uncommitted tree (471 passing, 0 failing) and committed it as one change. No new code.
+- Tests: 471 passing, 0 failing (unchanged).
+
+**Still open (round 89 list):** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.

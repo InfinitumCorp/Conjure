@@ -260,12 +260,13 @@ describe("accounts are isolated from each other", () => {
 });
 
 describe("monthly build allowance", () => {
-  let s, hub, carol;
+  let s, hub, carol, carolSpace;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "conjure-quota-"));
   before(async () => {
     // Carol has already used her five Free builds this month.
     const store = await new AccessStore({ file: path.join(tmp, "data", "access.json"), ownerToken: TOKEN }).load();
     const who = await store.userByCid({ cid: "cid_carol", username: "carol" });
+    carolSpace = store.spaceFor(who);
     for (let i = 0; i < 5; i++) await store.countBuild(who);
     hub = await fakeCumulus();
     s = await startServer({
@@ -286,6 +287,13 @@ describe("monthly build allowance", () => {
     const r = await post(s, carol, "/api/conjure", { intent: "a coin flipper" });
     assert.equal(r.status, 402);
     assert.match(await r.text(), /Upgrade/);
+  });
+
+  test("a refused build leaves no folder behind in the account's space", async () => {
+    // The space folder used to be created before the allowance check, so every refused request left an empty folder.
+    const r = await post(s, carol, "/api/conjure", { intent: "a coin flipper" });
+    assert.equal(r.status, 402);
+    assert.equal(fs.existsSync(path.join(tmp, "out", carolSpace)), false);
   });
 });
 

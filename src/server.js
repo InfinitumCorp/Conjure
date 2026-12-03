@@ -776,7 +776,9 @@ const server = http.createServer(guardRequests(async (req, res) => {
       if (typeof payload.intent !== "string" || !payload.intent.trim() || payload.intent.length > 4000) {
         return res.writeHead(400).end("intent must be a non-empty string under 4000 chars");
       }
-      await fs.mkdir(spaceDir(space), { recursive: true });
+      // No mkdir here: the engine creates the run's folder (under this space) when the run starts, after
+      // runJob has registered it. A refused request (402, 409, 503) therefore leaves no folder behind, and a
+      // deletion that finishes during this request cannot be undone by a folder recreated here.
       return runJob(req, res, who, (provider, signal, onEvent) =>
         conjure({ intent: payload.intent, provider, outDir: spaceDir(space), signal, onEvent }), payload.intent.slice(0, 120), geoAnnotation(req, payload, payload.intent));
     }
