@@ -207,6 +207,39 @@ describe("createConjure", () => {
     await assert.rejects(api.wait("p_1", { timeoutMs: 5 }), { status: 504, message: "Timed out waiting for the forecast" });
   });
 
+  test("a request that never answers fails with a 504 after requestTimeoutMs, even if fetch ignores the signal", async () => {
+    // A fetch that hangs forever and does not honour its AbortSignal.
+    const fetch = async () => new Promise(() => {});
+    const api = createConjure({ url: "http://c.test", key: "k", fetch, requestTimeoutMs: 10 });
+    await assert.rejects(api.get("p_1"), { status: 504, message: "Conjure API did not answer within 10 ms" });
+  });
+
+  test("wait does not hang on one stuck poll: the request timeout ends it", async () => {
+    const fetch = async () => new Promise(() => {});
+    const api = createConjure({ url: "http://c.test", key: "k", fetch, pollMs: 1, requestTimeoutMs: 10 });
+    await assert.rejects(api.wait("p_1", { timeoutMs: 1000 }), { status: 504 });
+  });
+
+  test("a request timeout aborts the fetch itself when fetch honours the signal", async () => {
+    let seenSignal;
+    const fetch = (url, init) => {
+      seenSignal = init.signal;
+      return new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+    };
+    const api = createConjure({ url: "http://c.test", key: "k", fetch, requestTimeoutMs: 5 });
+    await assert.rejects(api.get("p_1"), { status: 504 });
+    assert.equal(seenSignal.aborted, true);
+  });
+
+  test("a caller's abort still reaches the request, and is not turned into a timeout", async () => {
+    const fetch = (url, init) => new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+    const api = createConjure({ url: "http://c.test", key: "k", fetch, requestTimeoutMs: 60_000 });
+    const controller = new AbortController();
+    const stop = new Error("user pressed stop");
+    setTimeout(() => controller.abort(stop), 5);
+    await assert.rejects(api.get("p_1", controller.signal), (err) => err === stop);
+  });
+
   test("handleMention returns null without calling the server when there is no mention", async () => {
     const fetch = fakeFetch(() => ({ json: {} }));
     const api = createConjure({ url: "http://c.test", key: "k", fetch });

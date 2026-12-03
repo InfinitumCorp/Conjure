@@ -1462,3 +1462,13 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Checked against the round 89 list:** items 1 to 7 still need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
 - **Not changed, and why:** no open item can be finished and verified offline without inventing a value, changing the Android layout, or touching another repo. This run adds only this entry.
 - Tests: 475 passing, 0 failing (unchanged).
+
+## Round 4 overnight build (2026-12-03): fix: client SDK had no per-request timeout, so a hung request stalled `wait()` forever
+
+- **Brief top priority (Cognito):** still removed (`test/cognito-removed.test.js` guards it). The store items on the round 89 list still need William's decisions or work in another repo, so none was taken.
+- **Bug** (`client/conjure.mjs` `createConjure`): `timeoutMs` only bounded the poll loop in `wait()`, which checks its deadline between polls. A single `fetch` with no timeout or signal could hang indefinitely, so `wait()` and `predict()` never reached the 504. The same gap applied to `start`, `get` and every other call. This SDK is copied into products, so the hang reaches them too.
+- **Fix:** each HTTP exchange now has its own limit, `requestTimeoutMs` (default 30 s, new option). On timeout it aborts the fetch and rejects with a `ConjureApiError` (status 504, "Conjure API did not answer within N ms"), even when `fetch` ignores its signal (it is raced). A caller's `AbortSignal` still reaches the request and keeps its own reason. `timeoutMs` and `wait()` are unchanged. `client/conjure.d.mts` declares the new option.
+- **Tests** (`test/client-sdk.test.js`, 4 new): a fetch that never answers gives a 504 after the limit; `wait()` ends on one stuck poll; the timeout aborts the fetch's signal; a caller's abort is not turned into a timeout.
+- **Not changed:** `CONJURE_CLIENT_VERSION` stays `1.0.0` (products sync the copy from this file, so a version bump is a release call). The `timeoutMs` default of 300 s for `wait()` is unchanged.
+- README test line updated to 479.
+- Tests: 479 passing, 0 failing (was 475; 4 new).

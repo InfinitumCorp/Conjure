@@ -78,12 +78,12 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
 /**
  * @param {{ url: string, key: string, fetch?: typeof fetch, timeoutMs?: number, pollMs?: number }} options
  */
-export function createConjure({ url, key, fetch: fetchImpl = globalThis.fetch, timeoutMs = 300_000, pollMs = 1500 } = {}) {
+export function createConjure({ url, key, fetch: fetchImpl = globalThis.fetch, timeoutMs = 300_000, pollMs = 1500, requestTimeoutMs = 30_000 } = {}) {
   if (!url) throw new Error("createConjure: url is required (CONJURE_URL)");
   if (!key) throw new Error("createConjure: key is required (CONJURE_PRODUCT_KEY)");
   const base = String(url).replace(/\/+$/, "");
 
-  async function call(method, path, body, signal) {
+  async function exchange(method, path, body, signal) {
     const res = await fetchImpl(`${base}${path}`, {
       method,
       headers: { authorization: `Bearer ${key}`, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) },
@@ -95,6 +95,31 @@ export function createConjure({ url, key, fetch: fetchImpl = globalThis.fetch, t
     try { data = text ? JSON.parse(text) : null; } catch { data = { error: text }; }
     if (!res.ok) throw new ConjureApiError(data?.error || `Conjure API ${res.status}`, res.status, data);
     return data;
+  }
+
+  // One HTTP exchange, bounded by requestTimeoutMs. Without this a single hung request would
+  // stall wait() forever, because its deadline is only checked between polls.
+  async function call(method, path, body, signal) {
+    const ctrl = new AbortController();
+    const onAbort = () => ctrl.abort(signal.reason);
+    if (signal) {
+      if (signal.aborted) onAbort();
+      else signal.addEventListener("abort", onAbort, { once: true });
+    }
+    let timer;
+    const timedOut = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const err = new ConjureApiError(`Conjure API did not answer within ${requestTimeoutMs} ms`, 504, null);
+        ctrl.abort(err);
+        reject(err);
+      }, requestTimeoutMs);
+    });
+    try {
+      return await Promise.race([exchange(method, path, body, ctrl.signal), timedOut]);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    }
   }
 
   const api = {
