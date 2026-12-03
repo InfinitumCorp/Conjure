@@ -502,6 +502,13 @@ Source: the brief's "add or extend tests for what you change" and the open sweep
 - Tests: 441 passing, 0 failing (was 434; 7 new). README test count updated to 441.
 - **Not checked:** the change is in shared request parsing for every POST route, so the existing server and SDK tests were run; no live server was run. Behaviour changes only for bodies whose byte size is over the limit while their character count was under it. For the 16 KiB routes this matters only for an intent close to the 4000-character cap written in 4-byte characters (emoji): such a request now gets 400 "invalid JSON" on the routes that map a `readJson` error to that message. The prediction interview route rethrows any error that is not a `SyntaxError`, so there an oversized body fails as it already did before this round (not a 400). Russian and other 2–3 byte text up to the cap still fits. If that edge matters, raise the byte limit on `/api/conjure` and `/api/refine` in `src/server.js`; left as is, because the 16 KiB cap was already the intended ceiling.
 
+## Round 53 (2026-12-03): an oversized body is 413, not "invalid JSON"
+
+- **Fix** (`src/body.js`, `src/server.js`): round 52 noted that a body over its byte limit was answered as 400 "invalid JSON". `readJson` now throws `BodyTooLarge` (status 413). A `bodyError` helper answers it with 413 "request body too large" and any other failure with 400 "invalid JSON", as before. It is used by the search, predict-create, account-delete and settings routes. The predict interview route now answers an oversized body 413 instead of rethrowing it as a 500.
+- **Not changed:** the route near `src/server.js` that answers `writeHead(400).end("invalid JSON")` keeps its plain-text reply, and the admin route (`readJson(req)` with the default limit) still answers 400 for an oversized body. Both are small follow-ups if the 413 should reach them too.
+- **Tests:** `test/body.test.js` checks the error class and its status; `test/accounts.test.js` checks that an oversized account-delete body gets 413 and removes nothing.
+- Tests: 441 passing, 0 failing (count unchanged: assertions were added to existing tests).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

@@ -10,7 +10,13 @@ import Anthropic from "@anthropic-ai/sdk";
 import { conjure, refine, ConjureError, ConjureCancelled } from "./engine.js";
 import { makeProvider, liveModelConfigured, mockMode, DEFAULT_OUT } from "./config.js";
 import { zipDeliverable } from "./zip.js";
-import { readJson } from "./body.js";
+import { readJson, BodyTooLarge } from "./body.js";
+
+/** Answers a failed readJson: 413 when the body was over its limit, otherwise 400 for invalid JSON. */
+function bodyError(res, err) {
+  if (err instanceof BodyTooLarge) return json(res, 413, { error: "request body too large" });
+  return json(res, 400, { error: "invalid JSON" });
+}
 import { cidConfig, startSignIn, finishSignIn, clearPending, socialProviders } from "./cid.js";
 import { AccessStore, KNOWN_PRODUCTS } from "./access.js";
 import { PlanLookup } from "./plans.js";
@@ -424,8 +430,8 @@ async function handleSearch(req, res, url, who, product) {
   let body;
   try {
     body = await readJson(req, 16 * 1024);
-  } catch {
-    return json(res, 400, { error: "invalid JSON" });
+  } catch (err) {
+    return bodyError(res, err);
   }
   const query = typeof body?.query === "string" ? body.query.trim() : "";
   if (query.length < 3 || query.length > 1000) return json(res, 400, { error: "query must be 3 to 1000 characters" });
@@ -486,8 +492,8 @@ async function handleV1(req, res, url, who) {
     let body;
     try {
       body = await readJson(req, 64 * 1024);
-    } catch {
-      return json(res, 400, { error: "invalid JSON" });
+    } catch (err) {
+      return bodyError(res, err);
     }
     if (who.kind === "product" && recentFor(product).length >= (who.dailyLimit ?? 500)) {
       return json(res, 429, { error: `daily limit of ${who.dailyLimit} forecasts reached for ${product}` });
@@ -516,6 +522,7 @@ ${body.context || ""}`) });
     } catch (err) {
       if (err instanceof PredictError) return json(res, 400, { error: err.message });
       if (err instanceof SyntaxError) return json(res, 400, { error: "invalid JSON" });
+      if (err instanceof BodyTooLarge) return bodyError(res, err);
       throw err;
     }
   }
@@ -640,8 +647,8 @@ const server = http.createServer(async (req, res) => {
     let payload;
     try {
       payload = await readJson(req);
-    } catch {
-      return json(res, 400, { error: "invalid JSON" });
+    } catch (err) {
+      return bodyError(res, err);
     }
     if (payload?.confirm !== "DELETE") return json(res, 400, { error: 'send {"confirm":"DELETE"} to delete the account' });
     const space = access.spaceFor(who);
@@ -677,8 +684,8 @@ const server = http.createServer(async (req, res) => {
     let payload;
     try {
       payload = await readJson(req);
-    } catch {
-      return json(res, 400, { error: "invalid JSON" });
+    } catch (err) {
+      return bodyError(res, err);
     }
     if (!payload || typeof payload.geoRouting !== "boolean") return json(res, 400, { error: "geoRouting must be true or false" });
     await settings.setGeoRouting(payload.geoRouting);

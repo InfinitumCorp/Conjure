@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
-import { readJson } from "../src/body.js";
+import { readJson, BodyTooLarge } from "../src/body.js";
 
 /** A request-like stream that yields the given byte pieces in order. */
 const streamOf = (...pieces) => Readable.from(pieces.map((p) => (typeof p === "string" ? Buffer.from(p, "utf8") : p)));
@@ -36,6 +36,7 @@ test("the limit counts bytes, so a multi-byte body over the limit is refused", a
   const big = JSON.stringify({ intent: "я".repeat(3000) });
   assert.ok(big.length < 16 * 1024);
   await assert.rejects(readJson(streamOf(big), 4 * 1024), /body too large/);
+  await assert.rejects(readJson(streamOf(big), 4 * 1024), (err) => err instanceof BodyTooLarge && err.status === 413);
   // The same body is accepted when the limit covers its bytes.
   const ok = await readJson(streamOf(big), 16 * 1024);
   assert.equal(ok.intent.length, 3000);

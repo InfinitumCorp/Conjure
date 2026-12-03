@@ -362,6 +362,8 @@ describe("deleting an account", () => {
     assert.equal((await post(s, alice, "/api/account/delete", {})).status, 400);
     assert.equal((await post(s, alice, "/api/account/delete", { confirm: "yes" })).status, 400);
     assert.equal((await fetch(`${s.base}/api/account/delete`, { method: "POST", headers: { cookie: alice, "content-type": "text/plain" }, body: '{"confirm":"DELETE"}' })).status, 415);
+    // A body over the 16 KiB limit is refused as too large (413), not reported as invalid JSON.
+    assert.equal((await post(s, alice, "/api/account/delete", { confirm: "DELETE", pad: "x".repeat(20 * 1024) })).status, 413);
     assert.equal((await (await get(s, alice, "/api/history")).json()).some((h) => h.dir === aliceDir), true, "nothing was removed");
   });
 
