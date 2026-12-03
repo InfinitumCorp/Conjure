@@ -1097,3 +1097,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **ACCESS_NETWORK_STATE (round 89 item 7):** still cannot be settled offline. `android/` has no Amplitude AAR (`**/*amplitude*.aar` finds nothing), and `android/scripts/fetch-deps.sh` needs network access to fetch it.
 - **Not changed, and why:** the round 89 list is unchanged (items 1 to 9). Each open item needs William's decision or work in another repo, and none can be finished and verified here without inventing a value or changing the Android layout.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 44 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `41ea832`): 471 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** unchanged; guarded by `test/cognito-removed.test.js`.
+- **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** adding the Android Delete account or privacy link would change the Android layout, which the brief forbids. Switching to an App Bundle or a release key, and changing the release host or cleartext setting, need William's decision. Nothing else in the repo is unfinished and checkable offline.
+- Tests: 471 passing, 0 failing (unchanged).
