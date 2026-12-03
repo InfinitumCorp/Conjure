@@ -310,6 +310,20 @@ describe("product keys", () => {
   });
 });
 
+describe("concurrent saves", () => {
+  test("sign-ins that land together all succeed and all reach the file", async () => {
+    const name = `concurrent-${Math.random().toString(36).slice(2)}.json`;
+    const s = await store(name);
+    const profiles = Array.from({ length: 40 }, (_, i) => ({ cid: `cid-${i}`, username: `user${i}` }));
+    // Each sign-in saves the whole store. Two saves in flight must not share one temp file.
+    const results = await Promise.allSettled(profiles.map((p) => s.userByCid(p)));
+    const failed = results.filter((r) => r.status === "rejected").map((r) => String(r.reason));
+    assert.deepEqual(failed, [], "no concurrent save may fail");
+    const reloaded = await new AccessStore({ file: s.file, ownerToken: OWNER_TOKEN }).load();
+    assert.equal(reloaded.data.users.length, 40, "every account must be on disk");
+  });
+});
+
 describe("plan table", () => {
   test("defaults give Free, Pro, Team and the staff plan with their limits", () => {
     const t = planTable({});

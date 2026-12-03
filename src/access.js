@@ -32,6 +32,8 @@ export class AccessStore {
     this.file = file;
     this.ownerToken = ownerToken || "";
     this.data = { products: [], users: [] };
+    // Saves run one at a time (see save()).
+    this.writing = Promise.resolve();
     this.usageFile = path.join(path.dirname(file), "usage.jsonl");
     // Cookie signing key: derived from the owner token so sessions survive restarts.
     this.secret = crypto.createHmac("sha256", this.ownerToken || crypto.randomBytes(32)).update("conjure-session-v2").digest();
@@ -59,10 +61,26 @@ export class AccessStore {
     return this;
   }
 
-  async save() {
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
-    await fs.rename(tmp, this.file);
+  /**
+   * Writes the whole store. Saves queue behind each other: two sign-ins at once used to share one
+   * temp file, so the second rename found it gone (ENOENT) or the bytes of both writes were mixed.
+   * Each queued save stringifies the store when it runs, so the file always holds the newest state.
+   */
+  save() {
+    const run = this.writing.then(() => this.writeStore());
+    this.writing = run.catch(() => {});
+    return run;
+  }
+
+  async writeStore() {
+    const tmp = `${this.file}.${process.pid}.${crypto.randomUUID()}.tmp`;
+    try {
+      await fs.writeFile(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+      await fs.rename(tmp, this.file);
+    } catch (err) {
+      await fs.rm(tmp, { force: true }).catch(() => {});
+      throw err;
+    }
   }
 
   get enabled() {

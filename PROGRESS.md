@@ -1571,3 +1571,16 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not changed:** the same swallow-and-continue pattern in `src/predict/service.js` `load()` (a bad run record is skipped, and that run is not shown) and in `server.js` `history()`. Both only lose a single record from a list, never the whole store, so they are left as they were.
 - README test line updated to 500.
 - Tests: 500 passing, 0 failing (was 498; 2 new).
+
+## Round 15 overnight build (2026-12-03): fix: concurrent sign-ins and saves failed with ENOENT
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 500 passing, 0 failing.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The round 89 open items are unchanged and still need William's decisions or work in another repo.
+- **Bug** (`src/access.js` `AccessStore.save`): every save wrote to the same temp path (`access.json.<pid>.tmp`) and nothing queued saves. Each sign-in and build-count change saves the whole store, so two requests at once shared the temp file. The first rename moved it away and the second failed with `ENOENT`. Reproduced first: 39 of 40 simultaneous `userByCid` sign-ins rejected. A `save()` that failed in `userByCid` surfaced as a failed sign-in, and the mixed bytes of two writes could leave `access.json` unparseable, which round 14 now refuses at startup.
+- **Fix:**
+  - `save()` queues behind the previous save; `writeStore()` does the write and each queued save stringifies the store when it runs, so the file holds the newest state.
+  - The temp name adds a random UUID, so no two writes can share a path. A failed write removes its temp file.
+- **Test** (`test/access.test.js`, 1 new in "concurrent saves"): 40 simultaneous sign-ins all succeed and all 40 accounts are on disk after reloading. It failed on the old code (39 `ENOENT` rejections) and passes now.
+- **Not changed, same pattern:** `src/settings.js` `save()` (`settings.json.<pid>.tmp`, no queue) and `src/predict/service.js` `save(rec)` (`<id>.json.<pid>.tmp`, no queue). Neither was reproduced; both are only written by one call at a time in the current code paths, so they were left alone for this round.
+- README test line updated to 501.
+- Tests: 501 passing, 0 failing (was 500; 1 new).
