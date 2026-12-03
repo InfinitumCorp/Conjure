@@ -1387,3 +1387,13 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Still open, unchanged from round 89:** items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
 - **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 474 passing, 0 failing (unchanged).
+
+## Round 80 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree, branch confirmed): 474 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
+- **Checked, no change needed:** the sign-in redirect URI (`src/server.js` `publicHost` and `redirectUri`). `X-Forwarded-Host` is used only when it is listed in `CONJURE_FRONT_HOSTS`; otherwise the `Host` header is used, and the flow's pending cookie is bound to that request, so a forged host only affects the sender's own sign-in.
+- **No iOS project in this repo:** there is no `.xcodeproj`, `Info.plist` or `PrivacyInfo.xcprivacy`, so the section 3 and 4 iOS items do not apply here.
+- **Still open, unchanged from round 89:** items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 474 passing, 0 failing (unchanged).
