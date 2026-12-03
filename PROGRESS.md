@@ -1046,3 +1046,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - Tests: 471 passing, 0 failing (unchanged count; updated assertions, no new tests).
 
 **Still open (round 89 list):** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.
+
+## Round 38 overnight build (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** clean tree on `feat/conjure-build-2026-12-03` (`717a84a`); `npm test`: 471 passing, 0 failing.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path; guarded by `test/cognito-removed.test.js`.
+- **Account-deletion route re-read** (`src/server.js`, `POST /api/account/delete`, around lines 653 to 673): owner and product-key callers get 403, a running build gets 409, the space is marked in `deletingSpaces` before the first await and unmarked in a `finally`, and the plan cache and cookies are cleared after the removal. No defect found.
+- **Not changed, and why:** the round 89 list is unchanged (items 1 to 9). Every item still needs William's decision or work in another repo (release host, retention, AdMob IDs, Android Delete account and privacy-link placement, App Bundle and signing, `ACCESS_NETWORK_STATE`, Cumulus ID `provider` hint, untranslated locales). Nothing can be finished and verified offline without inventing a value or changing the Android layout.
+- Tests: 471 passing, 0 failing (unchanged).
