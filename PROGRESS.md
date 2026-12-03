@@ -939,3 +939,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.
 - **Not changed, and why:** no unblocked item could be finished and verified offline. This round adds only this entry.
 - Tests: 469 passing, 0 failing (unchanged).
+
+## Round 23 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 469 passing, 0 failing.
+- **Brief top priority (Cognito):** still no Cognito sign-in path in shipped files; `test/cognito-removed.test.js` guards it.
+- **Sign-in screen (rules section 1):** `src/server.js` `LOGIN_PAGE` offers "Sign in with Cumulus ID" and "Create a Cumulus ID". It names Google and Apple only from `socialProviders(CID.issuer)` (`src/cid.js`), which reads `GET <issuer>/api/auth/providers` and never hard-codes a provider. Apple stays unnamed until the issuer lists it.
+- **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo.
+- **Not changed, and why:** no unblocked item could be finished and verified offline. Adding a native Delete account control would change the Android layout (round 89 item 5), which the brief forbids without a decision. This round adds only this entry.
+- Tests: 469 passing, 0 failing (unchanged).
