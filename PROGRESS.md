@@ -632,6 +632,15 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not changed:** the Cognito check (`test/cognito-removed.test.js`) still passes; the open items are unchanged from round 65.
 - Tests: 456 passing, 0 failing (was 455; 1 new). README test count updated to 456.
 
+## Round 68 (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the clean committed tree (`8896d63`): 456 passing, 0 failing.
+- **Brief's top priority (Cognito) re-checked:** the repo still has no Cognito or Amazon sign-in path. `test/cognito-removed.test.js` covers it. The only `cognito` text left is a `parseProviders` test in `test/cid.test.js` that checks a `cognito` entry is dropped.
+- **JSON reader sweep re-run** over every `res.json()` in `src/` (the crash class of rounds 55, 62 and 63): each either has a `null` guard (`.catch(() => null)`, `?? {}`, `?.`) or was fixed in rounds 62 and 63. `src/predict/vendor/*.ts` are vendored copies and are not changed here. No new defect.
+- **Staff dashboard privacy:** no hard-coded admin address in `src/`. The staff owner comes from the owner list (`src/access.js`), not from the code.
+- **Not changed, and why:** every item still open needs a decision from William or access outside this repo. That is the same list as round 67: the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Android App Bundle; the Cumulus ID `provider` hint and direct Google and Apple buttons; the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check; the eight untranslated locales; and the live M5 and M7 items.
+- Tests: 456 passing, 0 failing (unchanged).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
