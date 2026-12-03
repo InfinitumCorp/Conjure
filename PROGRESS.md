@@ -845,3 +845,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not changed:** `usesCleartextTraffic="true"` in the manifest and the committed `localhost` default in `config.xml`. Both wait on William's release host decision (open item 1). Docs updated: `docs/play-data-safety.md` item 1 and the README test count (468).
 - **Still open (round 89 list):** items 1 (release host and manifest cleartext), 2 (store consent gate), 3 (AdMob IDs), 4 (retention), 5 (native Delete account and Settings/About), 6 (App Bundle and signing), 7 (`ACCESS_NETWORK_STATE`), 8 (Cumulus ID provider hint), 9 (eight locales).
 - Tests: 468 passing, 0 failing (was 463; 5 new).
+
+## Round 92 (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the branch: 468 passing, 0 failing, no hang.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path in shipped files; `test/cognito-removed.test.js` and `test/cid.test.js` guard it.
+- **Brief CSP (round 45):** the report-only policy is in place with exactly the two Amplitude hosts in `connect-src`. Nothing enforced, so no page changed.
+- **Not changed, and why:** every item left on the round 89 and round 91 lists needs William's decision (release host, consent gate, AdMob IDs, retention, native Delete account placement, App Bundle and signing, `ACCESS_NETWORK_STATE`) or work in the infinitum-nexus repo (Cumulus ID provider hint, locales). None can be done offline without inventing a value or changing the layout, so this round adds only this entry.
+- Tests: 468 passing, 0 failing (unchanged).
