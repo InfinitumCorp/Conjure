@@ -1276,3 +1276,21 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Still open (round 89 list):** items 1 to 7 need William's decision or access outside this repo. Item 5 (Android in-app Delete account and Settings/About placement) would change the Android layout, which the brief forbids without approval. Item 8 is the Cumulus ID `provider` hint in infinitum-nexus; item 9 is the locales, generated in another repo.
 - **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 68 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `328149b`): 471 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
+- **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** the same conclusion as rounds 59 to 67. Nothing unblocked can be built and verified offline without inventing a value (release host, AdMob IDs, retention periods), changing the Android layout (in-app Delete account, Settings/About privacy link), or touching another repo (Cumulus ID provider hint, locales). This round adds only this entry.
+- Tests: 471 passing, 0 failing (unchanged).
+
+## Round 69 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 471 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it.
+- **Amplitude and CSP re-checked:** `src/server.js` `HTML_CSP_REPORT_ONLY` adds only `https://api2.amplitude.com` and `https://api.amplitude.com` to `connect-src`, as the brief allows.
+- **TODO and FIXME sweep:** the only markers are the two Android build-tool notes (`AdsConfig.java`, `AmplitudeConfig.java`), one prompt line in `src/engine.js`, and fixtures in `test/`. None is open code.
+- **Round 89 list:** items 1 to 9 are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** the same conclusion as rounds 59 to 68. Nothing unblocked can be built and verified offline without inventing a value (release host, AdMob IDs, retention periods), changing the Android layout (in-app Delete account, Settings/About privacy link), or touching another repo (Cumulus ID provider hint, locales). This round adds only this entry.
+- Tests: 471 passing, 0 failing (unchanged).
