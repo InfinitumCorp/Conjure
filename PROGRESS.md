@@ -1072,3 +1072,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Sign-in screen (`STORE-LAUNCH-RULES.md` section 1):** `src/server.js` `LOGIN_PAGE` offers "Sign in with Cumulus ID" and "Create a Cumulus ID". The Google and Apple line is added only from the issuer's provider list (round 36), so nothing is hard-coded.
 - **Not changed, and why:** the round 89 list is unchanged (items 1 to 9). Each item needs William's decision (release host, consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`) or work in infinitum-nexus (Cumulus ID `provider` hint, locales). Doing any of them now would mean inventing a value or changing the Android layout, which the brief forbids.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 41 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `1395b17`): 471 passing, 0 failing.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path; guarded by `test/cognito-removed.test.js`. `grep -ri cognito` outside `node_modules` hits only this log, the guard tests and the `cognito` drop check in `test/cid.test.js`.
+- **Test count in docs:** `README.md` says 471, which matches the suite.
+- **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo. MILESTONES.md items M5, M6 and M7 still need live services, credentials or AWS changes.
+- **Not changed, and why:** nothing in the open list can be finished and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 471 passing, 0 failing (unchanged).
