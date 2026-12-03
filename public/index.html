@@ -165,6 +165,7 @@
         <a id="manage" class="btn-secondary" href="#">Manage billing</a>
       </div>
       <form method="post" action="/logout" id="logoutForm" hidden><button class="btn-secondary">Sign out</button></form>
+      <p class="meta"><a id="deleteAccount" href="/account/delete" hidden>Delete account</a></p>
     </div>
   </section>
   <section class="right" aria-labelledby="preview-title">
@@ -233,6 +234,7 @@ function renderPlan(p, me) {
     $("upTeam").hidden = p.id === "conjure_team";
   }
   $("logoutForm").hidden = me?.name === "Local";
+  $("deleteAccount").hidden = !me || me.name === "Local";
 }
 
 let firstLoad = true;

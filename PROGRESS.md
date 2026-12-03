@@ -350,6 +350,18 @@ Source: open item 5 in `docs/play-data-safety.md` and the round 37 note. The del
 
 **Still open:** the in-app Delete account control (needs a placement decision that does not change the layout); the Android privacy link in Settings or About; retention periods (William's decision); the release host and cleartext traffic; the store consent gate (section 5); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
 
+## Round 39 (2026-12-03): store launch, in-app Delete account link (web)
+
+Source: `STORE-LAUNCH-RULES.md` section 2 (Apple 5.1.1(v): deletion that can be started inside the app). The earlier open item was the in-app control; this round adds the web app's entry point, and nothing else.
+
+- **`public/index.html`, `public/dashboard.html`**: a "Delete account" link to `/account/delete`, next to the existing Sign out control. It is hidden until the page knows a signed-in user, and stays hidden in local mode (the same rule the Sign out form uses). No existing element, style or layout was changed; the link uses the page's default link style.
+- **Why a link and not a button:** the link opens the public deletion page, which already has the confirm step and calls `POST /api/account/delete`. One deletion path keeps the server rules (403 for owners, 409 while a build runs) in one place.
+- **Not done:** the Android app has no account screen, so the Android side still has no in-app Delete account control. The web app is a WebView there, so the link above appears only if the signed-in page is shown in it. Whether that satisfies Apple 5.1.1(v) for the iOS build is a call for William. Placement under "Settings, then Account" would still need a decision because the app has no such screen.
+- **Test** (`test/delete-account-link.test.js`, new, 3 tests): both pages carry the link hidden by default; each page hides it in local mode; the deletion route is still served without sign-in.
+- Tests: 423 passing, 0 failing (was 420; 3 new).
+
+**Still open:** the Android in-app Delete account control and its placement; the Android privacy link in Settings or About; retention periods (William's decision); the release host and cleartext traffic; the store consent gate (section 5); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

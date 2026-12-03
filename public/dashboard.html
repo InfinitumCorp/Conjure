@@ -114,6 +114,7 @@
     <a href="#products">Products</a>
     <a href="/studio">Studio</a>
     <form method="post" action="/logout" id="logoutForm" hidden><button class="linkbtn">Sign out</button></form>
+    <a id="deleteAccount" href="/account/delete" hidden>Delete account</a>
   </nav>
   <div class="topbar-cid" data-cumulus-bar data-create="false" hidden></div>
 </header>
@@ -223,6 +224,7 @@ function render() {
   const d = data;
   $("me").textContent = `${d.me.name} · ${d.me.role === "admin" ? "Admin" : "Staff"}`;
   $("logoutForm").hidden = d.me.name === "Local";
+  $("deleteAccount").hidden = d.me.name === "Local";
   const admin = d.me.role === "admin";
   $("productForm").hidden = !admin;
   $("researchWrap").hidden = !d.search;
