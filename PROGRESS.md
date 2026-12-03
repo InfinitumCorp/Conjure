@@ -749,3 +749,10 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Unsafe-pattern sweep over `src/`:** searched for `Math.random(`, `eval(`, `new Function(`, `execSync(`, `shell: true` and `md5` hashing. No hits in shipped code. The one `crypto.randomUUID()` hit (`src/predict/vendor/llm.ts`, a proposal id) is a vendored copy and not a security token.
 - **Not changed, and why:** the open items are the same as round 80. Each needs a decision from William or access outside this repo (listed in round 73). No unblocked item could be built and verified offline, so this round adds only this log entry.
 - Tests: 458 passing, 0 failing (unchanged).
+
+## Round 82 (2026-12-03): sweep of unguarded JSON.parse in src/; baseline green, no code changed
+
+- **Baseline:** `npm test` on the committed tree (`d6aa0cf`, branch `feat/conjure-build-2026-12-03`): 458 passing, 0 failing, no hang.
+- **Sweep:** every `JSON.parse(` in `src/` (21 sites) was checked for a parse or field read outside a try block. Each is inside a try/catch, or reads a file the code wrote itself and handles a failure there. Checked closely: `src/search/research.js` `parseQueries` (a `null` answer throws inside its try and falls back to the question), `src/predict/service.js` `load` (a bad or `null` record file is skipped), and `src/cli.js` `list` (a bad `conjure.json` is skipped). No new defect.
+- **Not changed, and why:** the open items are the same as round 81 and each needs a decision from William or access outside this repo (listed in round 73). No unblocked item could be built and verified offline, so this round adds only this log entry.
+- Tests: 458 passing, 0 failing (unchanged).
