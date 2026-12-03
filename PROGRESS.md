@@ -1064,3 +1064,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not changed, and why:** every item left on the round 89 list needs William's decision (release host and cleartext, consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`) or work in infinitum-nexus (Cumulus ID provider hint, locales). Doing any of them now would mean inventing a value or changing the Android layout, which the brief forbids. This round adds only this entry.
 - **Next step for William:** answer round 89 items 1 to 7. Item 5 (in-app Delete account on Android) and item 2 (the HRVST consent gate) are the two that block store review.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 40 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `1a74af0`): 471 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path; guarded by `test/cognito-removed.test.js`.
+- **Sign-in screen (`STORE-LAUNCH-RULES.md` section 1):** `src/server.js` `LOGIN_PAGE` offers "Sign in with Cumulus ID" and "Create a Cumulus ID". The Google and Apple line is added only from the issuer's provider list (round 36), so nothing is hard-coded.
+- **Not changed, and why:** the round 89 list is unchanged (items 1 to 9). Each item needs William's decision (release host, consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`) or work in infinitum-nexus (Cumulus ID `provider` hint, locales). Doing any of them now would mean inventing a value or changing the Android layout, which the brief forbids.
+- Tests: 471 passing, 0 failing (unchanged).
