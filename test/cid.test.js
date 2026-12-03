@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { DEFAULT_ISSUER, cidConfig, startSignIn, finishSignIn, clearPending, isOwner } from "../src/cid.js";
+import { DEFAULT_ISSUER, cidConfig, startSignIn, finishSignIn, clearPending, isOwner, parseProviders, socialProviders } from "../src/cid.js";
 
 const SECRET = "test-secret-not-real";
 const ISSUER = "https://id.example.test";
@@ -233,4 +233,48 @@ test("isOwner matches cid, username, handle or email case-insensitively; nobody 
   assert.equal(isOwner(profile, []), false);
   assert.equal(isOwner(null, ["cid_7"]), false);
   assert.equal(isOwner({ cid: "cid_8" }, ["cid_7"]), false);
+});
+
+test("parseProviders keeps only google and apple, whatever shape the issuer answers in", () => {
+  const ids = (list) => list.map((p) => p.id);
+  assert.deepEqual(ids(parseProviders(["google", "apple"])), ["google", "apple"]);
+  assert.deepEqual(ids(parseProviders(["apple"])), ["apple"]);
+  assert.deepEqual(ids(parseProviders([{ provider: "Google" }, { id: "amazon" }])), ["google"]);
+  assert.deepEqual(ids(parseProviders({ google: { enabled: true }, apple: false, cognito: true })), ["google"]);
+  // Anything unrecognised offers nothing: the screen must never name a provider the issuer did not list.
+  assert.deepEqual(parseProviders(null), []);
+  assert.deepEqual(parseProviders("google"), []);
+  assert.deepEqual(parseProviders([42, null, {}]), []);
+});
+
+test("socialProviders asks the issuer, caches the answer, and gives [] on any failure", async () => {
+  const asked = [];
+  const ok = async (url, init) => {
+    asked.push([url, init.headers.accept]);
+    return new Response(JSON.stringify(["apple", "google"]), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const issuer = "https://id.example";
+  const first = await socialProviders(issuer, { fetchImpl: ok, now: 1_000_000 });
+  assert.deepEqual(first.map((p) => p.label), ["Google", "Apple"]);
+  // Inside the cache window the issuer is not asked again.
+  await socialProviders(issuer, { fetchImpl: ok, now: 1_000_000 + 60_000 });
+  assert.equal(asked.length, 1);
+  assert.deepEqual(asked[0], ["https://id.example/api/auth/providers", "application/json"]);
+
+  // A refused answer or a network error gives nothing, and is retried after a short wait.
+  const down = async () => new Response("nope", { status: 503 });
+  assert.deepEqual(await socialProviders("https://down.example", { fetchImpl: down, now: 5 }), []);
+  const broken = async () => {
+    throw new Error("unreachable");
+  };
+  assert.deepEqual(await socialProviders("https://gone.example", { fetchImpl: broken, now: 5 }), []);
+  let retried = false;
+  await socialProviders("https://down.example", {
+    fetchImpl: async () => {
+      retried = true;
+      return new Response("[]", { status: 200 });
+    },
+    now: 5 + 61_000,
+  });
+  assert.equal(retried, true);
 });

@@ -50,6 +50,7 @@ async function fakeIssuer() {
   const server = http.createServer(async (req, res) => {
     let body = "";
     for await (const c of req) body += c;
+    if (req.method === "GET" && req.url === "/api/auth/providers") return res.writeHead(200, { "content-type": "application/json" }).end('["google"]');
     if (req.method !== "POST" || req.url !== "/api/id/token") return res.writeHead(404).end();
     const b = JSON.parse(body);
     seen.push(b);
@@ -101,6 +102,9 @@ describe("server with sign-in (CONJURE_ACCESS_TOKEN set)", () => {
     const html = await (await fetch(`${s.base}/login`)).text();
     assert.match(html, /Sign in with Cumulus ID/);
     assert.match(html, /Create a Cumulus ID/);
+    // The issuer offers Google only here, so the screen names Google and not Apple.
+    assert.match(html, /Use your Cumulus ID, Google account\./);
+    assert.doesNotMatch(html, /Apple/);
     assert.doesNotMatch(html, /type="password"/);
     assert.equal((await fetch(`${s.base}/login`, { method: "POST", body: new URLSearchParams({ token: TOKEN }), redirect: "manual" })).status, 405);
   });

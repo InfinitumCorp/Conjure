@@ -103,6 +103,52 @@ export async function finishSignIn({ issuer, clientId, redirectUri, secret, quer
   return { profile: out.profile, next: pending.next, token, expiresIn };
 }
 
+/** The social sign-in providers Cumulus ID can offer, in the order the sign-in screen names them. */
+export const SOCIAL_PROVIDERS = [
+  { id: "google", label: "Google" },
+  { id: "apple", label: "Apple" },
+];
+const PROVIDERS_TTL_MS = 10 * 60 * 1000;
+const PROVIDERS_FAIL_TTL_MS = 60 * 1000;
+const providersCache = new Map();
+
+/** Reads the provider ids out of an issuer answer. Accepts a list of ids or of objects, or an id-keyed map. */
+export function parseProviders(body) {
+  let ids = [];
+  if (Array.isArray(body)) {
+    ids = body.map((p) => (typeof p === "string" ? p : p && (p.provider || p.id || p.name)));
+  } else if (body && typeof body === "object") {
+    ids = Object.keys(body).filter((k) => body[k] === true || (body[k] && typeof body[k] === "object" && body[k].enabled === true));
+  }
+  const offered = new Set(ids.filter((s) => typeof s === "string").map((s) => s.trim().toLowerCase()));
+  return SOCIAL_PROVIDERS.filter((p) => offered.has(p.id));
+}
+
+/**
+ * The social providers the issuer says it offers now (google, apple), for the sign-in screen to name.
+ * Never guesses: any failure, timeout or unknown answer gives []. Cached for a few minutes.
+ */
+export async function socialProviders(issuer, { fetchImpl = fetch, now = Date.now() } = {}) {
+  const hit = providersCache.get(issuer);
+  if (hit && hit.until > now) return hit.list;
+  let list = [];
+  let ttl = PROVIDERS_FAIL_TTL_MS;
+  try {
+    const res = await fetchImpl(`${issuer}/api/auth/providers`, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (res.ok) {
+      list = parseProviders(await res.json());
+      ttl = PROVIDERS_TTL_MS;
+    }
+  } catch {
+    list = [];
+  }
+  providersCache.set(issuer, { list, until: now + ttl });
+  return list;
+}
+
 /** True when the profile is one of the owners (admins). An empty owner list makes nobody an owner. */
 export function isOwner(profile, owners) {
   if (!profile) return false;

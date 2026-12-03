@@ -309,6 +309,20 @@ Source: `STORE-LAUNCH-RULES.md` section 3 ("keep a `docs/play-data-safety.md` th
 
 **Still open (unchanged):** the in-app Delete account control; the store consent gate for section 5 (William's decision); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the Amplitude SDK identifier check before submission (see the doc's open items).
 
+## Round 36 (2026-12-03): store launch, sign-in screen names Google and Apple
+
+Source: `STORE-LAUNCH-RULES.md` section 1. This is the sign-in item that needs no decision and no new credential. The direct Google and Apple buttons stay out until the Cumulus ID `provider` hint exists (outside this repo).
+
+- **Issuer provider check** (`src/cid.js` `socialProviders`, `parseProviders`, `SOCIAL_PROVIDERS`)
+  - Asks `<issuer>/api/auth/providers` (3 s timeout) and keeps only `google` and `apple`. Any refusal, timeout or unrecognised answer gives `[]`, so nothing is named that the issuer did not list.
+  - Cached for 10 minutes; a failed check is retried after 1 minute.
+  - **Assumption to confirm against the live issuer:** the rules do not give the response shape. The parser accepts a list of ids, a list of objects with `provider`/`id`/`name`, or an id-keyed map. If the live answer uses another shape it gives `[]` and the line stays hidden (fail-safe, not wrong).
+- **Sign-in screen** (`src/server.js` `LOGIN_PAGE`, `/login`): when the issuer offers a provider, one line reads "Use your Cumulus ID, Google account." (or "Google or Apple account."). The existing buttons and layout are unchanged; the line is added only when the list is non-empty. The error pages do not make the extra request.
+- **Tests:** `test/cid.test.js` (parsing shapes, cache window, failure and retry), `test/server.test.js` (the fake issuer offers Google only, so the page names Google and not Apple).
+- Tests: 408 passing, 0 failing (was 406).
+
+**Still open for the sign-in item:** the Cumulus ID `provider=google|apple` hint and the direct buttons (infinitum-nexus `packages/cid`); Apple is off on the live issuer until its credentials exist; redeploying the ID server needs William's OK.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

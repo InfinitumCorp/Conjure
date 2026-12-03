@@ -10,7 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { conjure, refine, ConjureError, ConjureCancelled } from "./engine.js";
 import { makeProvider, liveModelConfigured, mockMode, DEFAULT_OUT } from "./config.js";
 import { zipDeliverable } from "./zip.js";
-import { cidConfig, startSignIn, finishSignIn, clearPending } from "./cid.js";
+import { cidConfig, startSignIn, finishSignIn, clearPending, socialProviders } from "./cid.js";
 import { AccessStore, KNOWN_PRODUCTS } from "./access.js";
 import { PlanLookup } from "./plans.js";
 import { PredictionService, publicView } from "./predict/service.js";
@@ -183,7 +183,8 @@ function sameOrigin(req) {
   }
 }
 
-const LOGIN_PAGE = (error) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
+// `social` is the list of social providers the issuer offers now (from socialProviders); only those are named.
+const LOGIN_PAGE = (error, social = []) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Conjure · Sign in</title>
 <meta name="theme-color" content="#ffffff"><link rel="icon" type="image/png" href="/icon-192.png">
 <style>:root{--paper:#fff;--ink:#111820;--muted:#52606b;--line:#d6dce1;--accent:#2454dd;color-scheme:light}
@@ -206,6 +207,7 @@ footer{padding:22px clamp(16px,4vw,48px);border-top:1px solid var(--line);font-s
 footer .tm{font-size:.65em}</style></head><body>
 <main><form method="get" action="/auth/cid/start"><h1>Conjure<sup class="tm">™</sup></h1>
 <p>Sign in with your Cumulus ID to build. New here? Create one in the same step; it's free.</p>
+${social.length ? `<p>Use your Cumulus ID, ${social.map((p) => p.label).join(" or ")} account.</p>` : ""}
 ${error ? `<p class="err" role="alert">${error}</p>` : ""}
 <button autofocus>Sign in with Cumulus ID</button>
 <p>No Cumulus ID yet? <button class="link" name="create" value="1">Create a Cumulus ID</button></p></form></main>
@@ -225,12 +227,12 @@ const redirectUri = (req) =>
   publicHost(req) !== req.headers.host
     ? `https://${publicHost(req)}/auth/cid/callback`
     : `${PUBLIC_URL || `${isSecure(req) ? "https" : "http"}://${req.headers.host}`}/auth/cid/callback`;
-const loginPage = (res, status, error) => res.writeHead(status, { "content-type": "text/html; charset=utf-8" }).end(LOGIN_PAGE(error ? esc(error) : ""));
+const loginPage = (res, status, error, social = []) => res.writeHead(status, { "content-type": "text/html; charset=utf-8" }).end(LOGIN_PAGE(error ? esc(error) : "", social));
 
 /** GET /login, /auth/cid/start and /auth/cid/callback: sign in with Cumulus ID. */
 async function handleLogin(req, res, url) {
   const secure = isSecure(req);
-  if (url.pathname === "/login") return req.method === "GET" ? loginPage(res, 200, "") : res.writeHead(405, { allow: "GET" }).end();
+  if (url.pathname === "/login") return req.method === "GET" ? loginPage(res, 200, "", await socialProviders(CID.issuer)) : res.writeHead(405, { allow: "GET" }).end();
   if (req.method !== "GET") return res.writeHead(405, { allow: "GET" }).end();
   if (url.pathname === "/auth/cid/start") {
     const create = url.searchParams.get("create") === "1" || url.searchParams.get("prompt") === "create";
