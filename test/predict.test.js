@@ -2,6 +2,7 @@
 import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import net from "node:net";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -12,12 +13,25 @@ import { parseConjureMention, formatForecast, createConjure } from "../client/co
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OWNER = "owner-token-xyz789";
 
+// The OS picks a free port, so parallel test files never race for the same number.
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
 async function startServer(extraEnv = {}) {
-  const port = 46000 + Math.floor(Math.random() * 900) * 2;
+  const port = await freePort();
+  const previewPort = await freePort();
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "conjure-pred-"));
   const child = spawn(process.execPath, ["src/server.js"], {
     cwd: root,
-    env: { ...process.env, ANTHROPIC_API_KEY: "", CONJURE_MOCK: "1", PORT: String(port), PREVIEW_PORT: String(port + 1), CONJURE_OUT: path.join(tmp, "out"), CONJURE_DATA: path.join(tmp, "data"), ...extraEnv },
+    env: { ...process.env, ANTHROPIC_API_KEY: "", CONJURE_MOCK: "1", PORT: String(port), PREVIEW_PORT: String(previewPort), CONJURE_OUT: path.join(tmp, "out"), CONJURE_DATA: path.join(tmp, "data"), ...extraEnv },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";

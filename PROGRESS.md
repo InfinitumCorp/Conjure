@@ -987,3 +987,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Residual re-checked (round 29):** `POST /api/conjure` still calls `fs.mkdir(spaceDir(space))` (`src/server.js` line 779) before `runJob`. The only effect of the in-flight race is an empty folder for the same space id. `runJob` refuses the build with 409, and no build file can be written there, so it is not changed.
 - **Not changed, and why:** the open list is the same as round 89 (items 1 to 9). Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo. No unblocked item could be built and verified offline in this round.
 - Tests: 470 passing, 0 failing (unchanged).
+
+## Round 31 overnight build (2026-12-03): test fix: parallel test servers could share a port
+
+- **Symptom:** one full `npm test` run failed with `401 !== 200` at `test/predict.test.js:155` (the key-rotation check). Re-runs of that file and of the full suite passed, so it was intermittent; the cause below is the likely one, not a reproduced one.
+- **Cause:** Node runs test files in parallel. Each file picked a random port from a range, and the ranges overlapped (predict 46000 to 47800, server 47000 to 49000, guard 47600 to 48200, accounts 49000 and up). `startServer` waits on `/healthz` without checking that its own child process is still alive, so when a port was already taken, the test could talk to another test's server, which has different keys.
+- **Fix** (test files only, no product code): `freePort()` asks the OS for an unused port. `startServer` in `test/predict.test.js`, `test/server.test.js`, `test/accounts.test.js` and `test/guard-wiring.test.js` now takes a free port for the server and a second free port for `PREVIEW_PORT`, so the preview port no longer has to be port + 1.
+- **Not changed:** `test/geo.test.js` still uses a random range (49000 to 50000). Its `startServer` is synchronous, so converting it needs its callers changed too. The overlap with OS-assigned ports is unlikely but possible.
+- **Not tested directly:** there is no unit test for `freePort`. The fix is test plumbing, and a test for it would only repeat what the suite already does on every run.
+- Tests: 470 passing, 0 failing (two full runs after the change; unchanged count).

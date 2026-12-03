@@ -9,10 +9,23 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import http from "node:http";
+import net from "node:net";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-async function startServer(port) {
+// The OS picks a free port, so parallel test files never race for the same number.
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+async function startServer(port, previewPort) {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "conjure-guard-"));
   const child = spawn(process.execPath, ["src/server.js"], {
     cwd: root,
@@ -21,7 +34,7 @@ async function startServer(port) {
       ANTHROPIC_API_KEY: "",
       CONJURE_MOCK: "1",
       PORT: String(port),
-      PREVIEW_PORT: String(port + 1),
+      PREVIEW_PORT: String(previewPort),
       CONJURE_OUT: out,
       CONJURE_DATA: path.join(out, "..", path.basename(out) + "-data"),
     },
@@ -58,8 +71,8 @@ function rawGet(port, target) {
 }
 
 test("a request whose handler throws gets 500 and the server keeps serving", async () => {
-  const port = 47600 + Math.floor(Math.random() * 300) * 2;
-  const srv = await startServer(port);
+  const port = await freePort();
+  const srv = await startServer(port, await freePort());
   try {
     // "//[" is a protocol-relative target with an invalid host, so `new URL(req.url, base)`
     // throws inside the main request handler. The guard must turn that into a 500.

@@ -7,12 +7,23 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
+import net from "node:net";
 import { fileURLToPath } from "node:url";
 import { AccessStore } from "../src/access.js";
 import { PlanLookup, conjurePlanFrom } from "../src/plans.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-let nextPort = 49000 + Math.floor(Math.random() * 800) * 2;
+// The OS picks a free port, so parallel test files never race for the same number.
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
 const TOKEN = "accounts-test-token";
 const json = { "content-type": "application/json" };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -51,11 +62,11 @@ async function fakeCumulus() {
 }
 
 async function startServer(env) {
-  const port = nextPort;
-  nextPort += 2;
+  const port = await freePort();
+  const previewPort = await freePort();
   const child = spawn(process.execPath, ["src/server.js"], {
     cwd: root,
-    env: { ...process.env, ANTHROPIC_API_KEY: "", CONJURE_MOCK: "1", PORT: String(port), PREVIEW_PORT: String(port + 1), ...env },
+    env: { ...process.env, ANTHROPIC_API_KEY: "", CONJURE_MOCK: "1", PORT: String(port), PREVIEW_PORT: String(previewPort), ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
@@ -69,7 +80,7 @@ async function startServer(env) {
     await wait(50);
     if (i === 99) throw new Error(`server did not start:\n${log}`);
   }
-  return { base, preview: `http://127.0.0.1:${port + 1}`, stop: () => child.kill() };
+  return { base, preview: `http://127.0.0.1:${previewPort}`, stop: () => child.kill() };
 }
 
 async function signIn(base, code) {
