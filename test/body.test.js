@@ -54,3 +54,9 @@ test("invalid JSON still throws, so routes can answer 400", async () => {
 test("an empty body throws rather than returning a value", async () => {
   await assert.rejects(readJson(streamOf("")), SyntaxError);
 });
+
+test("a JSON null body throws a SyntaxError, so a route answers 400 instead of crashing on a field read", async () => {
+  await assert.rejects(readJson(streamOf("null")), SyntaxError);
+  assert.equal((await readJson(streamOf("[]"))).length, 0);
+  assert.equal((await readJson(streamOf("0"))), 0);
+});

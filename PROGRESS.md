@@ -516,6 +516,14 @@ Source: the brief's "add or extend tests for what you change" and the open sweep
 - **Not changed:** the admin route's other 400 paths and the interview route's existing handling (already 413 since round 53).
 - Tests: 442 passing, 0 failing (was 441; 1 new). README test count updated to 442.
 
+## Round 55 (2026-12-03): fix: a JSON `null` body crashed the request handler
+
+- **Bug fixed** (`src/body.js` `readJson`, tests in `test/accounts.test.js` and `test/body.test.js`): a body of `null` parsed to `null`, and the routes then read fields off it (`body.user` in the forecast create route, `payload.intent` and `payload.dir` in `/api/conjure` and `/api/refine`, `body.agentId` in the interview route). That `TypeError` was thrown inside the async request handler, which has no catch, so the request never got an answer and the server process went down. Reproduced before the fix: `POST /api/conjure` with body `null` made every later request fail with ECONNREFUSED.
+- **Fix:** `readJson` now throws a `SyntaxError` for a `null` body. Every caller already wraps `readJson` in a try/catch that answers 400, so each route now answers 400 "invalid JSON" and nothing is read off `null`. Arrays and other values are unchanged (they do not throw on a field read).
+- **Tests:** a new account test posts `null` to `/api/conjure`, `/api/refine`, `/api/account/delete` and `/api/settings` (400 each) and then checks `/api/status`; `test/body.test.js` pins the `null` refusal and that `[]` and `0` still parse.
+- Tests: 444 passing, 0 failing (was 442; 2 new). README test count updated to 444.
+- **Not checked:** the other async handlers were not audited for field reads outside a `readJson` caller; no live server was run.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

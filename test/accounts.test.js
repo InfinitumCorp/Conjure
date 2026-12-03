@@ -375,6 +375,15 @@ describe("deleting an account", () => {
     assert.equal((await post(s, alice, "/api/conjure", { intent: "" })).status, 400, "a small body is still parsed and validated");
   });
 
+  test("a JSON body of null is refused with 400 and the server keeps answering", async () => {
+    const nullBody = (p, cookie) => fetch(`${s.base}${p}`, { method: "POST", headers: { cookie, ...json }, body: "null" });
+    assert.equal((await nullBody("/api/conjure", alice)).status, 400, "/api/conjure");
+    assert.equal((await nullBody("/api/refine", alice)).status, 400, "/api/refine");
+    assert.equal((await nullBody("/api/account/delete", alice)).status, 400, "account delete");
+    assert.equal((await nullBody("/api/settings", owner)).status, 400, "settings");
+    assert.equal((await get(s, alice, "/api/status")).status, 200, "the server is still up");
+  });
+
   test("the owner cannot delete the owner account through this call", async () => {
     assert.equal((await post(s, owner, "/api/account/delete", { confirm: "DELETE" })).status, 403);
     assert.equal((await get(s, owner, "/api/me")).status, 200);

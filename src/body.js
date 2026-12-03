@@ -19,5 +19,10 @@ export async function readJson(req, limit = 16 * 1024) {
     if (size > limit) throw new BodyTooLarge();
     chunks.push(buf);
   }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  const value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  // Every route reads fields off the body (`body.user`, `payload.intent`). A bare `null` made those
+  // reads throw inside an async request handler, which was never caught. Refuse it here, as the
+  // routes already refuse bad JSON (their catch blocks answer 400).
+  if (value === null) throw new SyntaxError("request body must be a JSON object");
+  return value;
 }
