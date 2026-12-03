@@ -247,6 +247,7 @@ export class OpenWeightsProvider {
     });
     if (!res.ok) throw await openWeightsFailure(res);
     const out = await res.json();
+    if (out === null || typeof out !== "object") throw new Error("The model server answered with no completion.");
     const msg = out.choices?.[0]?.message ?? {};
     // Some servers inline the model's thinking; the engine only wants the answer.
     let text = String(msg.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();

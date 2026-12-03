@@ -73,6 +73,7 @@ export function openaiComplete(cfg) {
       const res = await chat(cfg, { max_tokens: opts?.maxTokens ?? 2000, messages, ...(attempt ? { temperature: 0.2 } : {}) });
       if (!res.ok) throw await failure(res);
       const body = await res.json();
+      if (body === null || typeof body !== "object") throw new Error("The model server answered with no completion.");
       const text = answer(body.choices?.[0]?.message?.content);
       if (!wantsJson || attempt >= JSON_RETRIES) return text;
       try {
@@ -114,6 +115,7 @@ export function openaiAsAnthropicFetch(cfg) {
     const res = await chat(cfg, { max_tokens: req.max_tokens, messages, ...(tools.length ? { tools } : {}) });
     if (!res.ok) throw await failure(res);
     const out = await res.json();
+    if (out === null || typeof out !== "object") throw new Error("The model server answered with no completion.");
     const msg = out.choices?.[0]?.message ?? {};
     const content = [];
     if (answer(msg.content)) content.push({ type: "text", text: answer(msg.content) });

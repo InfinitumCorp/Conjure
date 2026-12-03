@@ -18,6 +18,12 @@ const make = (cfg, reply) => {
   return { seen, fetchImpl, p };
 };
 
+test("a null JSON answer from the model server is refused with a clear error, not a TypeError", async () => {
+  const fetchImpl = async () => new Response("null", { status: 200, headers: { "content-type": "application/json" } });
+  const p = new OpenWeightsProvider({ baseUrl: "http://m/v1", model: "qwen3:8b", fetchImpl });
+  await assert.rejects(p.turn({ system: "sys", messages: [{ role: "user", content: "hi" }] }), /no completion/);
+});
+
 test("a plain turn sends system + user with no auth header, and returns Anthropic-shaped text", async () => {
   const { seen, p } = make({}, () => ({ choices: [{ message: { content: "hello" } }], usage: { prompt_tokens: 4, completion_tokens: 1 } }));
   const out = await p.turn({ system: "sys", messages: [{ role: "user", content: "hi" }] });

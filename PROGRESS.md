@@ -590,6 +590,14 @@ Source: round 59's open item (the `guardRequests` wiring in `src/server.js` had 
 - **Checked, not changed:** the Cognito top priority (`STORE-LAUNCH-RULES.md` section 0) is still in place: no Cognito sign-in path, button, setting or dependency in the repo; `test/cognito-removed.test.js` guards it. Other `res.json()` readers (`src/predict/openai.js`, `src/llm-auth.js`, `src/providers.js`) also read fields off an unchecked body, but each sits in a caller that turns the throw into a failed run or a fallback, so they were left alone.
 - Tests: 452 passing, 0 failing (unchanged count; assertions added to an existing test).
 
+## Round 63 (2026-12-03): fix: a JSON null answer from a model server gave a TypeError
+
+- **Bug fixed** (`src/providers.js` `OpenWeightsProvider.turn`, `src/predict/openai.js` `openaiComplete` and `openaiAsAnthropicFetch`; tests in `test/open-weights.test.js` and `test/openai.test.js`): the three readers took `res.json()` and read `.choices` straight off it. A 200 answer whose body is `null` threw "Cannot read properties of null (reading 'choices')", which the run reported as a raw TypeError. Confirmed with the new tests before the fix. This is the same class as round 62 (Cumulus ID), in the model-server path.
+- **Fix:** each reader now refuses a `null` or non-object body with "The model server answered with no completion." Non-null answers are unchanged. The same check was not needed in `openai.js` `modelUsage` (it already reads `u?.used` and returns null) or in `llm-auth.js` (it checks `body?.access_token`).
+- **Not changed:** the non-object-but-truthy case (a bare number or string) still reads as an empty answer rather than an error; no real server does that, so it was left alone.
+- Store-rules and milestone items are unchanged; they are still blocked on the decisions and outside access listed in rounds 43 to 48 and 58.
+- Tests: 454 passing, 0 failing (was 452; 2 new). README test count updated to 454.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

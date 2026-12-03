@@ -86,6 +86,16 @@ test("modelUsage reads the gateway's ledger and is null when unreachable", async
   assert.equal(await modelUsage({ baseUrl: "" }), null);
 });
 
+test("a null JSON answer from the model server is refused with a clear error, not a TypeError", async () => {
+  const fetchImpl = async () => new Response("null", { status: 200, headers: { "content-type": "application/json" } });
+  const cfg = { baseUrl: "http://m/v1", model: "m", apiKey: "", fetchImpl };
+  await assert.rejects(openaiComplete(cfg)("s", "u"), /no completion/);
+  await assert.rejects(
+    openaiAsAnthropicFetch(cfg)("x", { body: JSON.stringify({ system: "s", messages: [{ role: "user", content: "go" }] }) }),
+    /no completion/,
+  );
+});
+
 test("thinking adds its own budget on top of each call's answer budget", async () => {
   const { withThinking } = await import("../src/predict/openai.js");
   assert.equal(withThinking(600, true, 4096), 4696);
