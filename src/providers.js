@@ -3,6 +3,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { authHeaders } from "./llm-auth.js";
 import { sharedGoogle, GoogleUnavailable } from "./google-ai.js";
+import { sharedCustom, orderProviders } from "./llm-custom.js";
 
 export const DEFAULT_MODEL = "claude-opus-5-5";
 
@@ -166,12 +167,14 @@ export const OPEN_WEIGHTS_DEFAULT_MODEL = "qwen3:8b";
 
 export class OpenWeightsProvider {
   /** @param {object} [o] */
-  constructor({ baseUrl, model, apiKey, fetchImpl = fetch, timeoutMs = 600_000, google, next } = {}) {
+  constructor({ baseUrl, model, apiKey, fetchImpl = fetch, timeoutMs = 600_000, google, custom, next } = {}) {
     this.name = "open-weights";
     const env = process.env;
     // Google's Gemini free tier (auto/best) goes first whenever GEMINI_API_KEY is set; the open-weight
     // server (and `next`, e.g. Claude) stay as the fallback chain. `google: null` turns it off.
     this.google = google === undefined ? sharedGoogle(env) : google;
+    // Config-added LLMs (AI_PROVIDERS_JSON / AI_PROVIDERS_FILE) line up next to Google by priority.
+    this.chain = orderProviders(this.google, custom === undefined ? sharedCustom(env) : custom, env);
     this.next = next;
     this.ownServer = Boolean(baseUrl || env.CONJURE_OPEN_WEIGHTS_URL || env.CONJURE_LLM_URL);
     // With no open-weight server of its own, the forge loop uses the conjure-llm gateway that
@@ -197,7 +200,7 @@ export class OpenWeightsProvider {
     this.fetchImpl = fetchImpl;
     this.timeoutMs = timeoutMs;
     this.openModel = this.model;
-    if (this.google?.available && !(model || env.CONJURE_OPEN_WEIGHTS_MODEL)) this.model = "gemini-auto";
+    if (this.chain.length && !(model || env.CONJURE_OPEN_WEIGHTS_MODEL)) this.model = "gemini-auto";
   }
 
   /**
@@ -247,17 +250,25 @@ export class OpenWeightsProvider {
       ...(this.reasoning ? { reasoning_effort: this.reasoning } : {}),
     };
     let out = null;
-    if (this.google?.available) {
-      try {
-        let gbody = body;
-        if (process.env.CONJURE_OPEN_WEIGHTS_REDACT !== "off") gbody = { ...body, messages: redactMessages(body.messages).messages };
-        out = await this.google.chat(gbody, { tier: "smart", signal });
-      } catch (err) {
-        if (!(err instanceof GoogleUnavailable)) throw err;
+    if (this.chain.length) {
+      let gbody = body;
+      if (process.env.CONJURE_OPEN_WEIGHTS_REDACT !== "off") gbody = { ...body, messages: redactMessages(body.messages).messages };
+      let last;
+      // Google and config-added LLMs, by priority; the first one that answers wins.
+      for (const p of this.chain) {
+        try {
+          out = await p.chat(gbody, { tier: "smart", signal });
+          break;
+        } catch (err) {
+          if (!(err instanceof GoogleUnavailable)) throw err;
+          last = err;
+        }
+      }
+      if (!out) {
         // Fall through: next provider in the chain.
         if (!this.ownServer) {
           if (this.next) return this.next.turn({ system, messages, tools, jsonSchema, onText, phase, signal });
-          throw Object.assign(new Error(err.message), { status: 503 });
+          throw Object.assign(new Error(last.message), { status: 503 });
         }
       }
     }
