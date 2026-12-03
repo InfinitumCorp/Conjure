@@ -214,14 +214,14 @@ button.link{padding:0;border:0;background:none;color:var(--ink);text-decoration:
 button.link:hover{background:none;color:var(--accent)}
 input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:5px}
 footer{padding:22px clamp(16px,4vw,48px);border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
-footer .tm{font-size:.65em}</style></head><body>
+footer .tm{font-size:.65em}footer a{color:inherit}</style></head><body>
 <main><form method="get" action="/auth/cid/start"><h1>Conjure<sup class="tm">™</sup></h1>
 <p>Sign in with your Cumulus ID to build. New here? Create one in the same step; it's free.</p>
 ${social.length ? `<p>Use your Cumulus ID, ${social.map((p) => p.label).join(" or ")} account.</p>` : ""}
 ${error ? `<p class="err" role="alert">${error}</p>` : ""}
 <button autofocus>Sign in with Cumulus ID</button>
 <p>No Cumulus ID yet? <button class="link" name="create" value="1">Create a Cumulus ID</button></p></form></main>
-<footer>Conjure<sup class="tm">™</sup> · Infinitum Corporation</footer></body></html>`;
+<footer>Conjure<sup class="tm">™</sup> · Infinitum Corporation · <a href="/privacy">Privacy policy</a></footer></body></html>`;
 
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const isSecure = (req) => (PUBLIC_URL ? PUBLIC_URL.startsWith("https://") : req.headers["x-forwarded-proto"] === "https");

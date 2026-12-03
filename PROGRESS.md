@@ -1354,3 +1354,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Still open, unchanged from round 89:** the release host and cleartext traffic; the HRVST consent gate; the AdMob IDs; retention periods; the native Android Delete account and Settings/About privacy control; the App Bundle and signing; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus); the eight untranslated locales (`scripts/translate.ts` in infinitum-nexus).
 - **Not changed, and why:** none of the open items can be finished and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 472 passing, 0 failing (unchanged).
+
+## Round 76 overnight build (2026-12-03): privacy policy link on the signed-out sign-in page
+
+- **Finding:** `STORE-LAUNCH-RULES.md` section 3 says every app links its privacy policy inside the app and on its store listing. The signed-in pages (`public/index.html`, `public/account-delete.html`) link `/privacy`, but the signed-out sign-in page (`LOGIN_PAGE` in `src/server.js`, the first screen a store reviewer sees) did not.
+- **Fix** (`src/server.js`, `LOGIN_PAGE` only): the footer now reads "Conjure™ · Infinitum Corporation · Privacy policy", with the link to `/privacy`. One CSS rule, `footer a{color:inherit}`, keeps the link in the footer's existing colour. No layout, branding or sign-in logic changed.
+- **Test** (`test/server.test.js`, 1 new): the `/login` page links `/privacy`, and `/privacy` answers 200 without a session.
+- **Not changed:** the sign-in screen already names only the providers the issuer offers (`socialProviders`), so the Google/Apple wording is unchanged. The round 89 items (release host and cleartext, HRVST consent gate, AdMob IDs, retention, native Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`, Cumulus ID `provider` hint, locales) still need William's decision or work in another repo.
+- Tests: 473 passing, 0 failing (was 472; 1 new). README test count updated to 473.

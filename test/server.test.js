@@ -120,6 +120,14 @@ describe("server with sign-in (CONJURE_ACCESS_TOKEN set)", () => {
     assert.equal((await fetch(`${s.base}/login`, { method: "POST", body: new URLSearchParams({ token: TOKEN }), redirect: "manual" })).status, 405);
   });
 
+  test("the signed-out sign-in page links the privacy policy, and the policy is served without sign-in", async () => {
+    // Store rules: every app links its privacy policy inside the app, and the sign-in screen is the first page a reviewer sees.
+    const html = await (await fetch(`${s.base}/login`)).text();
+    assert.match(html, /<a href="\/privacy">Privacy policy<\/a><\/footer>/);
+    const policy = await fetch(`${s.base}/privacy`, { redirect: "manual" });
+    assert.equal(policy.status, 200);
+  });
+
   test("start sends people to the issuer with PKCE, and Create asks for the create screen", async () => {
     const r = await fetch(`${s.base}/auth/cid/start?create=1`, { redirect: "manual" });
     const to = new URL(r.headers.get("location"));
