@@ -550,8 +550,8 @@ async function handleAdmin(req, res, url, who) {
   if (write) {
     try {
       body = await readJson(req);
-    } catch {
-      return json(res, 400, { error: "invalid JSON" });
+    } catch (err) {
+      return bodyError(res, err);
     }
   }
   const p = url.pathname;
@@ -754,7 +754,8 @@ const server = http.createServer(async (req, res) => {
     let payload;
     try {
       payload = await readJson(req);
-    } catch {
+    } catch (err) {
+      if (err instanceof BodyTooLarge) return res.writeHead(413).end("request body too large");
       return res.writeHead(400).end("invalid JSON");
     }
     if (url.pathname === "/api/conjure") {

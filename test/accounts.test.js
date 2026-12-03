@@ -367,6 +367,14 @@ describe("deleting an account", () => {
     assert.equal((await (await get(s, alice, "/api/history")).json()).some((h) => h.dir === aliceDir), true, "nothing was removed");
   });
 
+  test("every JSON POST route answers an oversized body 413, not 400", async () => {
+    const big = { intent: "a coin flipper", pad: "x".repeat(20 * 1024) };
+    assert.equal((await post(s, alice, "/api/conjure", big)).status, 413, "/api/conjure");
+    assert.equal((await post(s, alice, "/api/refine", { ...big, dir: aliceDir })).status, 413, "/api/refine");
+    assert.equal((await post(s, owner, "/api/admin/overview", { pad: "x".repeat(20 * 1024) })).status, 413, "admin");
+    assert.equal((await post(s, alice, "/api/conjure", { intent: "" })).status, 400, "a small body is still parsed and validated");
+  });
+
   test("the owner cannot delete the owner account through this call", async () => {
     assert.equal((await post(s, owner, "/api/account/delete", { confirm: "DELETE" })).status, 403);
     assert.equal((await get(s, owner, "/api/me")).status, 200);

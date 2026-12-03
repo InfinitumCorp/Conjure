@@ -509,6 +509,13 @@ Source: the brief's "add or extend tests for what you change" and the open sweep
 - **Tests:** `test/body.test.js` checks the error class and its status; `test/accounts.test.js` checks that an oversized account-delete body gets 413 and removes nothing.
 - Tests: 441 passing, 0 failing (count unchanged: assertions were added to existing tests).
 
+## Round 54 (2026-12-03): the last three JSON POST routes answer an oversized body 413
+
+- **Follow-up from round 53** (`src/server.js`): three routes still treated an oversized body as a plain 400 "invalid JSON". The staff admin POST route now uses `bodyError`, so an oversized body gets 413 and bad JSON still gets the same 400. `/api/conjure` and `/api/refine` keep their plain-text 400 reply for bad JSON and answer 413 "request body too large" for an oversized body.
+- **Test** (`test/accounts.test.js`, new test "every JSON POST route answers an oversized body 413, not 400"): `/api/conjure`, `/api/refine` and `/api/admin/overview` return 413 for a 20 KiB body; a small body with an empty intent still reaches validation and gets 400. No build starts and no record changes in the refused cases.
+- **Not changed:** the admin route's other 400 paths and the interview route's existing handling (already 413 since round 53).
+- Tests: 442 passing, 0 failing (was 441; 1 new). README test count updated to 442.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
