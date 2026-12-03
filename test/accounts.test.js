@@ -338,6 +338,21 @@ describe("deleting an account", () => {
     assert.doesNotMatch(JSON.stringify(onDisk), /cid_unit_alice/, "the Cumulus ID is not left on disk");
   });
 
+  test("a build checks isActive after its awaits, so a deleted or revoked account cannot register a run", async () => {
+    const store = await new AccessStore({ file: path.join(tmpDir, "active", "access.json"), ownerToken: TOKEN }).load();
+    const alice = await store.userByCid({ cid: "cid_active_alice", username: "alice" });
+    const bob = await store.userByCid({ cid: "cid_active_bob", username: "bob" });
+    assert.equal(store.isActive(alice), true);
+    assert.equal(store.isActive(bob), true);
+    assert.equal(store.isActive(store.owner()), true, "the owner is always active");
+    assert.equal(store.isActive({ kind: "product", id: "p1" }), true, "product keys are not accounts");
+    assert.equal(store.isActive(undefined), true);
+    assert.equal(store.isActive({ kind: "user", id: "u_missing" }), false, "an unknown user is not active");
+    await store.deleteUser(alice);
+    assert.equal(store.isActive(alice), false, "a deleted account is no longer active");
+    assert.equal(store.isActive(bob), true, "other accounts stay active");
+  });
+
   let s, hub, owner, alice, bob, aliceSpace, aliceDir;
   before(async () => {
     hub = await fakeCumulus();

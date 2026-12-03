@@ -957,3 +957,16 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Proposed fix (not applied):** a `deletingSpaces` Set. The delete handler adds the space before its first await, then checks `jobsOf`, and removes the space in a `finally`. The build path refuses with 409 if the space is in the set, checked synchronously immediately before `jobs.set`. Both sides run without an await between their check and their registration, so the two cannot interleave. It needs a test; a deterministic one is hard because the race window cannot be held open from a test without a hook, so it was not added in this round.
 - **Not changed, and why:** the open list is the same as round 89 (items 1 to 9), and nothing else is unblocked. This round adds only this entry and the finding above.
 - Tests: 469 passing, 0 failing (unchanged).
+
+## Round 27 overnight build (2026-12-03): fix: a build could register into an account folder being deleted
+
+- **Fixed the round 26 race** (`src/server.js` `runJob`, `POST /api/account/delete`; `src/access.js` `isActive`).
+  - Deletion now marks the space in `deletingSpaces` before its first await, and removes the mark in a `finally`.
+  - `runJob` checks, after its `planOf` await and with no await before `jobs.set`, that the space is not marked and that the account is still active (`access.isActive`). If not, it answers 409 "this account is being deleted" and registers nothing.
+  - The deletion's own check of running jobs (409) is unchanged and still runs before the mark.
+- **Cases covered by the reasoning:** a build resumed while deletion is still removing files is refused by the mark; a build resumed after deletion has finished is refused by `isActive`; a build that registered before deletion began is seen by the job check, and deletion is refused with 409.
+- **Test** (`test/accounts.test.js`, 1 new): `isActive` is true for users, owners, product keys and `undefined`, false for an unknown user and for a deleted account, and other accounts stay active.
+- **Not tested:** the interleaving itself. The window is one plan lookup and no test hook can hold it open, so the guarantee rests on the code reading above (the checks and `jobs.set` run in one synchronous block). A refine on an existing folder still goes through `runJob`, so it is covered too; the new-build branch calls `fs.mkdir` for the space before `runJob`, so a deletion during that call can leave an empty folder behind. No file content can be left there.
+- Tests: 470 passing, 0 failing (was 469; 1 new).
+
+**Still open (unchanged from round 89):** the in-app Delete account control on Android and its placement; the Android privacy link; retention periods (William's decision); the release host and cleartext traffic; the store consent gate (section 5); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the AdMob and Amplitude SDK checks before submission.

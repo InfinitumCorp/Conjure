@@ -109,6 +109,8 @@ const STATIC = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png
 const jobs = new Map();
 let jobSeq = 0;
 const jobsOf = (space) => [...jobs.values()].filter((j) => j.space === space);
+/** Spaces whose account is being deleted. A build may not register into one of them. */
+const deletingSpaces = new Set();
 const jobView = (j, all = false) => ({ id: j.id, label: j.label, startedAt: j.startedAt, ...(all ? { by: j.by } : {}) });
 const SPACE_RE = /^k_[0-9a-f]{24}$/;
 
@@ -344,6 +346,11 @@ async function runJob(req, res, who, job, label, geo) {
   if (!liveModelConfigured() && !mockMode()) return res.writeHead(503).end("no live model is configured on this server");
   const space = access.spaceFor(who);
   const { plan } = await planOf(req, who);
+  // Checked again after the await, with no await before jobs.set: a deletion that started or finished
+  // during the plan lookup must not let this run write into the removed folder.
+  if (deletingSpaces.has(space) || !access.isActive(who)) {
+    return res.writeHead(409).end("this account is being deleted");
+  }
   if (jobsOf(space).length >= plan.concurrent) {
     return res.writeHead(409).end(plan.concurrent === 1 ? "a run is already in progress" : `your ${plan.name} plan runs ${plan.concurrent} builds at once; one has to finish first`);
   }
@@ -654,8 +661,14 @@ const server = http.createServer(guardRequests(async (req, res) => {
     if (payload?.confirm !== "DELETE") return json(res, 400, { error: 'send {"confirm":"DELETE"} to delete the account' });
     const space = access.spaceFor(who);
     if (jobsOf(space).length) return json(res, 409, { error: "stop your build in progress, then delete the account" });
-    await fs.rm(spaceDir(space), { recursive: true, force: true });
-    await access.deleteUser(who);
+    // Marked before the first await, so a build that starts now is refused (see runJob).
+    deletingSpaces.add(space);
+    try {
+      await fs.rm(spaceDir(space), { recursive: true, force: true });
+      await access.deleteUser(who);
+    } finally {
+      deletingSpaces.delete(space);
+    }
     plans.forget(who.id);
     const s = isSecure(req) ? "; Secure" : "";
     res.setHeader("set-cookie", [

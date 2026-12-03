@@ -143,6 +143,15 @@ export class AccessStore {
     return null;
   }
 
+  /**
+   * False once a user's account has been deleted or revoked. Owners and product keys are always active.
+   * A build checks this after its own awaits, so a run cannot register into a space that was just removed.
+   */
+  isActive(principal) {
+    if (principal?.kind !== "user") return true;
+    return this.data.users.some((u) => u.id === principal.id && !u.revokedAt);
+  }
+
   /* ---- per-account space ---- */
 
   /**
