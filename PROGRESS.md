@@ -1513,3 +1513,14 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Still open (round 89 list):** unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus.
 - README test line updated to 488.
 - Tests: 488 passing, 0 failing (was 486; 2 new).
+
+## Round 10 overnight build (2026-12-03): fix: `wait()` left one abort listener per poll on the caller's signal
+
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The round 89 open items still need William's decisions or work in another repo, so none was taken.
+- **Bug** (`client/conjure.mjs` `sleep`, used by `wait()`): each poll added an `abort` listener to the caller's signal and removed it only if the signal fired. A `wait()` that polled 24 times left 24 listeners on the caller's signal (checked with `events.getEventListeners`), so a long-lived signal (for example a server's shutdown controller) grew with every forecast it waited on.
+- **Fix:** `sleep` removes its listener when the timer fires, and rejects at once if the signal is already aborted (the abort-before-start case had no check before).
+- **Tests** (`test/client-sdk.test.js`, 2 new): after 25 polls the caller's signal has no abort listeners left (fails on the old code: 24 left); a signal aborted before `wait()` starts rejects with its own reason.
+- README test line updated to 490.
+- **Swept, no change needed:** `exchange`, `call`, `handleMention` and the route handlers in the same file; no other unbounded listener pattern found in `client/`.
+- **Still open (round 89 list):** items 1 to 9 unchanged.
+- Tests: 490 passing, 0 failing (was 488; 2 new).

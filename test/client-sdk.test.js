@@ -220,6 +220,27 @@ describe("createConjure", () => {
     await assert.rejects(api.wait("p_1", { timeoutMs: 1000 }), { status: 504 });
   });
 
+  test("wait leaves no abort listeners on the caller's signal after many polls", async () => {
+    const { getEventListeners } = await import("node:events");
+    let n = 0;
+    const fetch = fakeFetch(() => ({ json: { id: "p_1", status: ++n < 25 ? "running" : "done", round: n } }));
+    const ctrl = new AbortController();
+    const api = createConjure({ url: "http://c.test", key: "k", fetch, pollMs: 1 });
+    const done = await api.wait("p_1", { signal: ctrl.signal });
+    assert.equal(done.status, "done");
+    assert.equal(n, 25);
+    assert.equal(getEventListeners(ctrl.signal, "abort").length, 0);
+  });
+
+  test("wait rejects at once when the caller's signal is already aborted", async () => {
+    const fetch = fakeFetch(() => ({ json: { id: "p_1", status: "running", round: 1 } }));
+    const ctrl = new AbortController();
+    const reason = new Error("stop now");
+    ctrl.abort(reason);
+    const api = createConjure({ url: "http://c.test", key: "k", fetch, pollMs: 1000 });
+    await assert.rejects(api.wait("p_1", { signal: ctrl.signal }), (err) => err === reason);
+  });
+
   test("a request timeout aborts the fetch itself when fetch honours the signal", async () => {
     let seenSignal;
     const fetch = (url, init) => {

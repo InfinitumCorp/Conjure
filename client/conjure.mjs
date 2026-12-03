@@ -70,9 +70,13 @@ export function formatForecast(prediction) {
   return lines.join("\n");
 }
 
+// Each poll waits here. The abort listener is removed when the timer fires, so a long wait()
+// does not leave one listener per poll on the caller's signal.
 const sleep = (ms, signal) => new Promise((resolve, reject) => {
-  const t = setTimeout(resolve, ms);
-  signal?.addEventListener("abort", () => { clearTimeout(t); reject(signal.reason ?? new Error("aborted")); }, { once: true });
+  if (signal?.aborted) return reject(signal.reason ?? new Error("aborted"));
+  const onAbort = () => { clearTimeout(t); reject(signal.reason ?? new Error("aborted")); };
+  const t = setTimeout(() => { signal?.removeEventListener("abort", onAbort); resolve(); }, ms);
+  signal?.addEventListener("abort", onAbort, { once: true });
 });
 
 /**
