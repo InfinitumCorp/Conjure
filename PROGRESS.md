@@ -647,8 +647,24 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Test** (`test/accounts.test.js`, 1 new, "refine refuses a dir that is not one folder name in the caller's own space"): the owner's own space is refused with 400 for `""`, `.`, `..`, a `../<space>/<build>` escape, `<build>/..`, `a/b`, `a\b` and `x/../<build>`; `..notes` is still a name inside the space and gets 404 (no build). The route passed on the first run, so this pins behaviour rather than fixing a bug.
 - Tests: 457 passing, 0 failing (was 456; 1 new). README test count updated to 457.
 
+## Round 70 (2026-12-03): sweep for the next item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the committed tree (`9691508`): 457 passing, 0 failing, no hang.
+- **Brief's top priority (Cognito) re-checked:** still no Cognito, Amplify or Amazon sign-in path in shipped files. `test/cognito-removed.test.js` guards it. The only `cognito` text left is the `parseProviders` filter in `test/cid.test.js`, which checks the entry is dropped.
+- **`ACCESS_NETWORK_STATE` checked again:** `android/AndroidManifest.xml` still declares it, and no app code reads network state. `docs/play-data-safety.md` says removal waits on confirming the Amplitude Android SDK does not check connectivity. The SDK is fetched at build time, so that cannot be checked offline. Not removed.
+- **Not changed, and why:** every open item still needs a decision from William or access outside this repo. That is the same list as round 69: the Android in-app Delete account control and Settings/About privacy link (both need a new screen, and the brief rules out layout changes); retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Android App Bundle; the Cumulus ID `provider` hint and direct Google and Apple buttons; the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check.
+- Tests: 457 passing, 0 failing (unchanged).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
 - M5 markdown case: the live re-run is still needed; it cannot be checked offline.
 - M7 backups and alarms: needs an AWS stack change and a live check, so it was not attempted unattended.
+
+## Round 71 (2026-12-03): Android WebView keeps the Delete account route in the app; doc corrected
+
+- **Finding:** the store rules ask for a Delete account path a user can reach in the app (section 2). `docs/play-data-safety.md` said the Android app had no in-app path at all. The app is a WebView around the web app, and the signed-in **Delete account** link (`public/index.html`, shown once the page knows a signed-in user) already leads to `/account/delete`. `MainActivity.java` `shouldOverrideUrlLoading` intercepts only `conjure://server`, so that link stays inside the WebView.
+- **Test** (`test/delete-account-link.test.js`, 1 new): pins that `shouldOverrideUrlLoading` intercepts only `conjure://server` and does not open `/account`, `startActivity` or `ACTION_VIEW`. The test passed on the first run, so it pins existing behaviour.
+- **Doc** (`docs/play-data-safety.md`): the in-app control and open-item 2 now say the WebView link is the current in-app route. A native Settings or Account control is still open.
+- **Not changed, and why:** no native Android control. The brief forbids layout changes, and the app has no Settings or Account screen (`MainActivity` has no action bar or menu), so adding one is a design decision for William. The other open items are unchanged from round 70.
+- Tests: 458 passing, 0 failing (was 457; 1 new). README test count updated to 458.

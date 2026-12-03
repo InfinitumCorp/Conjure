@@ -28,4 +28,15 @@ describe("the Delete account link on the signed-in pages", () => {
     const server = read("src", "server.js");
     assert.match(server, /url\.pathname === "\/account\/delete"\) return serveFile/);
   });
+
+  test("the Android app opens the deletion page inside its WebView, so the link works there too", () => {
+    // The Android app is a WebView around the web app, so the signed-in Delete account link above is
+    // reachable in the app. The WebView client must keep /account/delete in the app: only the
+    // conjure://server address is intercepted, everything else is left to the WebView.
+    const activity = read("android", "src", "com", "conjure", "app", "MainActivity.java");
+    const override = activity.slice(activity.indexOf("shouldOverrideUrlLoading"));
+    assert.match(override, /"conjure"\.equals\(u\.getScheme\(\)\) && "server"\.equals\(u\.getHost\(\)\)/);
+    assert.doesNotMatch(override, /account|startActivity|ACTION_VIEW/);
+    assert.match(override, /return false;\s*\}\s*\}\);/);
+  });
 });
