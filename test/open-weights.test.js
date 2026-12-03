@@ -223,6 +223,18 @@ test("<tool_call> text with a bare \\u (Windows path, regex) still runs; a real 
   assert.equal(uses[0].input.contents, "café \\user");
 });
 
+test("<tool_call> text with unescaped double quotes inside a string value still runs", async () => {
+  // The model wrote HTML attributes without escaping them. The quotes that cannot close a value are escaped; the real closing quotes are kept.
+  const raw = '<tool_call>{"name": "write_file", "arguments": {"path": "index.html", "contents": "<a href="about.html">About</a>"}}</tool_call>';
+  const { p } = make({}, () => ({ choices: [{ message: { content: raw } }] }));
+  const out = await p.turn({ system: "s", messages: [{ role: "user", content: "go" }], tools: [{ name: "write_file", description: "", input_schema: {} }] });
+  const uses = out.content.filter((b) => b.type === "tool_use");
+  assert.equal(out.stop_reason, "tool_use");
+  assert.equal(uses.length, 1);
+  assert.equal(uses[0].input.path, "index.html");
+  assert.equal(uses[0].input.contents, '<a href="about.html">About</a>');
+});
+
 test("<tool_call> text is left alone when no tools were offered", async () => {
   const raw = '<tool_call>{"name": "finish", "arguments": {}}</tool_call>';
   const { p } = make({}, () => ({ choices: [{ message: { content: raw } }] }));

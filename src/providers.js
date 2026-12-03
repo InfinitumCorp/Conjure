@@ -306,14 +306,43 @@ function lenientJson(s) {
   } catch {}
   // Double backslashes that don't start a valid JSON escape (a `\u` needs four hex digits, so `C:\users` is fixed too),
   // and escape raw control characters in strings.
-  const fixed = s
+  const repair = (t) => t
     .replace(/\\(?!["\\/bfnrt]|u[0-9a-fA-F]{4})/g, "\\\\")
     .replace(/"(?:[^"\\]|\\.)*"/g, (str) => str.replace(/[\u0000-\u001f]/g, (c) => ({ "\n": "\\n", "\r": "\\r", "\t": "\\t" })[c] ?? `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`));
   try {
-    return JSON.parse(fixed);
+    return JSON.parse(repair(s));
+  } catch {}
+  // Last resort: unescaped double quotes inside a string value (`"contents": "<a href="x.html">"`).
+  // A quote closes the string only when the next non-space character can follow a value; otherwise it is escaped.
+  try {
+    return JSON.parse(repair(escapeInnerQuotes(s)));
   } catch {
     return null;
   }
+}
+
+function escapeInnerQuotes(s) {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (!inString) {
+      if (c === '"') inString = true;
+      out += c;
+    } else if (c === "\\") {
+      out += c + (s[i + 1] ?? "");
+      i++;
+    } else if (c === '"') {
+      let j = i + 1;
+      while (j < s.length && /\s/.test(s[j])) j++;
+      const next = s[j];
+      if (next === undefined || next === "," || next === ":" || next === "}" || next === "]") inString = false;
+      out += next === undefined || "},]:".includes(next) ? c : '\\"';
+    } else {
+      out += c;
+    }
+  }
+  return out;
 }
 
 /** The model server's own error message, so a used-up allowance reads as such. */

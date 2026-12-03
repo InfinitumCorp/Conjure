@@ -245,6 +245,15 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - Tests: 378 passing, 0 failing (unchanged count: assertions were added to the existing `slugify` test).
 - Offline sweep: spot-checked the exported helpers in `src/` against `test/` (for example `parsePlan`, `GeoDB`, `EndpointPool`, `withThinking`, `formatFailures`); each is referenced by at least one test. The open M5, M6 and M7 items still need live services, so none was attempted.
 
+## Round 31 (2026-12-03)
+
+- **Fix: a `<tool_call>` block with unescaped double quotes inside a string was silently dropped** (`src/providers.js` `lenientJson`, test in `test/open-weights.test.js`)
+  - The model often writes HTML into `contents` without escaping the attributes (`"<a href="about.html">"`). That is invalid JSON, so `lenientJson` returned `null` and the whole write was lost, the same way the bare `\u` case was lost in round 28.
+  - `lenientJson` now has a last-resort repair: a quote inside a string closes it only when the next non-space character can follow a value (`,` `:` `}` `]` or end of input); any other quote is escaped. It runs only after the strict parse and the existing backslash repair have failed, so calls that already parsed are unchanged.
+  - Known limit: a quote followed by `,` or `:` inside the content is still read as a closing quote, and the call stays unparsed (as before).
+  - Tests: 379 passing, 0 failing (was 378; 1 new test).
+- Offline milestone sweep: the open M5, M6 and M7 items still need live services, so none was attempted. The eight untranslated locales stay open: `public/i18n/catalogs.js` is generated and says not to edit it by hand.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
