@@ -110,10 +110,17 @@ function confined(root, rel) {
   return r && !r.startsWith("..") && !path.isAbsolute(r) ? target : null;
 }
 
+// Report-only policy for the HTML pages. It is not enforced yet: the pages use inline scripts and styles,
+// so enforcing needs a decision first. connect-src allows only this origin and the two Amplitude hosts.
+const HTML_CSP_REPORT_ONLY = "default-src 'self'; script-src 'self' 'unsafe-inline' https://id.cumuluscloud.app; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api2.amplitude.com https://api.amplitude.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+
 async function serveFile(res, file) {
   try {
     const data = await fs.readFile(file);
-    res.writeHead(200, { "content-type": TYPES[path.extname(file).toLowerCase()] || "application/octet-stream" });
+    const type = TYPES[path.extname(file).toLowerCase()] || "application/octet-stream";
+    const headers = { "content-type": type };
+    if (type.startsWith("text/html")) headers["content-security-policy-report-only"] = HTML_CSP_REPORT_ONLY;
+    res.writeHead(200, headers);
     res.end(data);
   } catch {
     res.writeHead(404).end("not found");

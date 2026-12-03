@@ -426,6 +426,32 @@ Source: `STORE-LAUNCH-RULES.md` section 4 ("Declare only the permissions actuall
 - Checked the store items again against this log and `STORE-LAUNCH-RULES.md`. Nothing new can be built without a decision or outside access: the Android Delete account control and Android privacy link (both need a Settings or About screen, which the brief rules out), retention periods, the release host and cleartext traffic, the HRVST consent gate, the ad unit IDs, `ACCESS_NETWORK_STATE`, the Android App Bundle, and the Cumulus ID `provider` hint (infinitum-nexus, outside this repo).
 - Tests: 427 passing, 0 failing (run before and after the edit).
 
+## Round 45 (2026-12-03): brief CSP, report-only on the HTML pages
+
+Source: `BRIEF-conjure-12h.md`: "CSP may only add https://api2.amplitude.com and https://api.amplitude.com to connect-src". Rounds 23, 27, 28 and 33 left it undone because an enforcing CSP would break the pages' inline scripts and styles.
+
+- **`src/server.js`**: `serveFile` adds `Content-Security-Policy-Report-Only` to every HTML response (`/`, `/studio`, `/dashboard`, `/privacy`, `/account/delete`). The policy is `HTML_CSP_REPORT_ONLY`. Its `connect-src` is `'self'` plus exactly the two Amplitude hosts. `script-src` and `style-src` keep `'unsafe-inline'` because the pages use inline blocks and style attributes.
+- **Not enforced.** The header is report-only, so no page is blocked and the UI is unchanged. The existing enforcing header is still only `frame-ancestors 'none'`.
+- **Test** (`test/server.test.js`, 1 new): `/privacy` has the report-only header with that exact `connect-src`, and the enforcing header is still only `frame-ancestors 'none'`.
+- Tests: 428 passing, 0 failing (was 427; 1 new). README test count updated to 428.
+
+**Noticed, not changed:**
+- `public/index.html` and `public/dashboard.html` load `https://id.cumuluscloud.app/id/bar.js`. The brief allows no other connect-src host. If `bar.js` makes its own API calls to `id.cumuluscloud.app`, those will show as violations when the report-only policy is watched. Do not add that host to `connect-src` without William's OK; check it in a browser first.
+- Enforcing the policy needs a decision: moving the inline scripts and styles out of the pages (a layout-neutral change) or keeping `'unsafe-inline'`. Enforcement is not done in this round.
+
+**Still open (unchanged from round 44):** the Android in-app Delete account control and its placement; the Android privacy link in Settings or About; retention periods; the release host and cleartext traffic; the store consent gate (section 5); the ad unit ID confirmation; `ACCESS_NETWORK_STATE` removal; the Android App Bundle; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
+
+## Round 46 (2026-12-03): sweep for the next store item, nothing new to build
+
+- **No new code.** The round 45 changes were still uncommitted in the working tree (`src/server.js`, `test/server.test.js`, `README.md`, `PROGRESS.md`). They were re-run and pass (`npm test`: 428 passing, 0 failing), so they are committed as round 45's work.
+- Checked the open store items against the code again:
+  - **Sign-in screen naming Google and Apple** (`STORE-LAUNCH-RULES.md` section 1): already built. `LOGIN_PAGE` in `src/server.js` names only the providers the issuer returns from `/api/auth/providers` (`socialProviders` and `parseProviders` in `src/cid.js`). Covered by `test/cid.test.js` and `test/server.test.js`.
+  - **Amplitude scope:** only page views and sessions on the web, and the Android set documented in `AmplitudeConfig.java`. Covered by `test/amplitude-config.test.js` and `test/play-data-safety.test.js`.
+  - **Deletion link, privacy links, `/privacy` before sign-in:** done in rounds 35 to 40 and tested.
+  - **TODO and FIXME sweep:** none in `src/`, `client/`, `public/` or `eval/`. The two `android/` build-tool notes are unchanged.
+- **Still open, all needing a decision or outside access:** the Android in-app Delete account control and its placement; the Android privacy link in Settings or About; retention periods; the release host and cleartext traffic; the store consent gate (section 5); the ad unit ID confirmation; `ACCESS_NETWORK_STATE` removal; the Android App Bundle; the Cumulus ID `provider` hint and direct Google and Apple buttons (infinitum-nexus, outside this repo); and the `id.cumuluscloud.app/id/bar.js` connect-src question from round 45, which needs a browser check and William's OK.
+- Tests: 428 passing, 0 failing (run before this entry).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

@@ -192,6 +192,18 @@ describe("server with sign-in (CONJURE_ACCESS_TOKEN set)", () => {
     assert.match(r.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   });
 
+  test("HTML pages carry a report-only CSP whose connect-src is only this origin and the two Amplitude hosts", async () => {
+    const r = await fetch(`${s.base}/privacy`, { headers: { cookie } });
+    assert.equal(r.status, 200);
+    const csp = r.headers.get("content-security-policy-report-only");
+    assert.ok(csp, "missing content-security-policy-report-only on an HTML page");
+    const connect = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("connect-src"));
+    assert.equal(connect, "connect-src 'self' https://api2.amplitude.com https://api.amplitude.com");
+    assert.match(csp, /frame-ancestors 'none'/);
+    // Report-only: the enforcing header must not appear, so nothing is blocked yet.
+    assert.equal(r.headers.get("content-security-policy"), "frame-ancestors 'none'");
+  });
+
   test("a build runs, its files preview, and run records stay private", async () => {
     const r = await fetch(`${s.base}/api/conjure`, { method: "POST", headers: { cookie, ...json }, body: JSON.stringify({ intent: "a coin flipper", mock: true }) });
     assert.equal(r.status, 200);
