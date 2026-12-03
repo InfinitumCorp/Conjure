@@ -1436,3 +1436,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
   - `toFixed` and `localeCompare` call sites in `src/`: each receives a number or a `String(...)` value, or is behind a `typeof` check (the round 81 case).
 - **Open items unchanged from round 89:** items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus or another repo.
 - Tests: 475 passing, 0 failing (unchanged).
+
+## Overnight build run (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03`: 475 passing, 0 failing, 59 suites, exit 0.
+- **Brief top priority (Cognito):** still removed. `grep -ril cognito` outside `node_modules` hits only this log, the guard tests (`test/cognito-removed.test.js`, `test/no-committed-secrets.test.js`) and the `cognito` drop check in `test/cid.test.js`. No `COGNITO_*` setting, Amplify or Cognito SDK dependency, or Amazon sign-in button remains.
+- **Checked, no change needed:** the HTML CSP is still report-only by design (`HTML_CSP_REPORT_ONLY` in `src/server.js`, with the two Amplitude hosts in `connect-src`). Enforcing it needs the inline-script decision noted in the code, so it was not switched on.
+- **Open items, unchanged from round 89:** items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** no open item can be finished and verified offline without inventing a value, changing the Android layout, or touching another repo. This run adds only this entry.
+- Tests: 475 passing, 0 failing (unchanged).
