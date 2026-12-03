@@ -574,6 +574,14 @@ Source: round 59's open item (the `guardRequests` wiring in `src/server.js` had 
 
 **Still open:** unchanged from round 59. The Android App Bundle (needs a build-tool decision); the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check.
 
+## Round 61 (2026-12-03): sweep for the next item; account deletion scope checked, no change
+
+- **No code changed.** Baseline on the committed tree: `npm test` 452 passing, 0 failing.
+- **Checked the account-deletion scope** (`POST /api/account/delete` in `src/server.js`, page `public/account-delete.html`). The page promises removal of the Conjure account record, the monthly build count and the builds. Prediction records (`src/predict/service.js`) were checked as a possible gap: they are created by products through `/v1/predictions` with a product-supplied `user` string, not by Conjure accounts, so the account delete correctly does not touch them. No mismatch found.
+- **Android manifest checked against the store rules:** `targetSdkVersion="35"`, `allowBackup="false"`, and all five launcher density folders are present under `android/res/mipmap-*`. `ACCESS_NETWORK_STATE` stays open (see round 48), and the cleartext setting stays open until a release host exists.
+- **Still open, unchanged from round 60:** the Android App Bundle (needs a build-tool decision); the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check.
+- Tests: 452 passing, 0 failing (unchanged).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
