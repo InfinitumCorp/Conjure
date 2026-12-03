@@ -1484,3 +1484,18 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - Tests: 485 passing, 0 failing (was 479; 6 new).
 - **Not changed:** the Claude path (`ClaudeProvider`) uses the SDK's own `timeout` option, which is already a time limit, so it was not touched.
 - **Still open:** the items from round 89 are unchanged (William's decisions, or work in another repo).
+
+## Round 6 (2026-12-03): fix: Stop on a prediction run waited for the model server
+
+- **Baseline:** `npm test` on the branch (`397e288`): 485 passing, 0 failing.
+- **Brief top priority (Cognito):** still removed; `test/cognito-removed.test.js` guards it. The store items on the round 89 list still need William's decisions or work in another repo, so none was taken.
+- **Bug** (`src/predict/service.js`, `src/predict/openai.js`): a prediction run's Stop (`PredictionService.cancel`) aborts the run's controller, but the model calls never received that signal. The open-weights path used only its own 10-minute limit, and the Claude path used a bare `fetch`. The run checks for Stop only between steps, so a Stop during a simulation step waited for every model call in that step, up to 10 minutes each, before the run ended.
+- **Fix:**
+  - `modelSetup` takes the run's `signal`. Each `complete` call and the report's fetch receive it (`withSignal`, `withFetchSignal`). The vendored engine (`src/predict/vendor/conjure.ts`) is unchanged; the wrapper adds the signal from outside.
+  - `run()` creates the controller before the model setup, so the setup gets the same signal Stop aborts.
+  - `src/predict/openai.js` `chat()` takes the caller's signal and uses `boundedSignal` (`src/timeout-signal.js`), so the 10-minute limit still applies alongside Stop.
+- **Test** (`test/predict-cancel.test.js`, 1 new): a local server takes the model request and never answers. Stop must end the run as `cancelled` within 3 seconds. It failed on the old code (the run was still `running`) and passes now.
+- **Not changed:** `claudeComplete` in the vendored engine still builds its request without a time limit of its own, so the Claude path is now cancellable but not time-bounded. That was already the case before this round. The vendored file is a copy of Nexus, so changing it belongs in that repo.
+- **Still open (round 89 list):** items 1 to 9 are unchanged.
+- README test line updated to 486.
+- Tests: 486 passing, 0 failing (was 485; 1 new).

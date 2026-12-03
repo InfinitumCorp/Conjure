@@ -26,7 +26,16 @@ function storedGeo(geo) {
   return { country, categories, route };
 }
 
-export function modelSetup({ mock, delayMs } = {}) {
+/** A caller's signal reaches every model call: Stop ends the request that is in flight. */
+function withSignal(complete, signal) {
+  return signal ? (system, user, opts) => complete(system, user, { ...opts, signal }) : complete;
+}
+
+function withFetchSignal(fetchImpl, signal) {
+  return signal ? (url, init) => fetchImpl(url, { ...init, signal }) : fetchImpl;
+}
+
+export function modelSetup({ mock, delayMs, signal } = {}) {
   const apiKey = process.env.ANTHROPIC_API_KEY || "";
   const openUrl = (process.env.CONJURE_LLM_URL || "").replace(/\/+$/, "");
   // Live only: the scripted mock runs only under CONJURE_MOCK=1 (the test suite) or when a
@@ -38,10 +47,12 @@ export function modelSetup({ mock, delayMs } = {}) {
     // An open-source model on an OpenAI-compatible server (Ollama by default) takes precedence.
     const model = process.env.CONJURE_LLM_MODEL || "qwen2.5:3b";
     const cfg = { baseUrl: openUrl, model, apiKey: process.env.CONJURE_LLM_KEY || "" };
-    return { mode: "live", model, complete: openaiComplete(cfg), llm: { apiKey: "open", model, maxTokens: 3000, fetchImpl: openaiAsAnthropicFetch(cfg) } };
+    const fetchImpl = withFetchSignal(openaiAsAnthropicFetch(cfg), signal);
+    return { mode: "live", model, complete: withSignal(openaiComplete(cfg), signal), llm: { apiKey: "open", model, maxTokens: 3000, fetchImpl } };
   }
   const model = process.env.CONJURE_PREDICT_MODEL || process.env.CONJURE_MODEL || "claude-opus-5-5";
-  return { mode: "live", model, complete: claudeComplete({ apiKey, model }), llm: { apiKey, model, maxTokens: 3000 } };
+  const fetchImpl = withFetchSignal(fetch, signal);
+  return { mode: "live", model, complete: claudeComplete({ apiKey, model, fetchImpl }), llm: { apiKey, model, maxTokens: 3000, fetchImpl } };
 }
 
 /** What products and the dashboard see: no API internals, the feed trimmed to what matters. */
@@ -172,8 +183,8 @@ export class PredictionService extends EventEmitter {
   }
 
   async run(rec) {
-    const setup = modelSetup({ mock: rec.mock, delayMs: this.delayMs });
     const controller = new AbortController();
+    const setup = modelSetup({ mock: rec.mock, delayMs: this.delayMs, signal: controller.signal });
     rec.controller = controller;
     rec.mode = setup.mode;
     rec.model = setup.model;

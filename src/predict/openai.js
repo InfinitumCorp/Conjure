@@ -5,6 +5,7 @@
 
 import { parseJson } from "./vendor/conjure.ts";
 import { authHeaders } from "../llm-auth.js";
+import { boundedSignal } from "../timeout-signal.js";
 
 const TIMEOUT_MS = Number(process.env.CONJURE_LLM_TIMEOUT_MS || 600_000);
 // "none" turns thinking off on reasoning models (qwen3, gpt-oss) so the token budget goes to the answer.
@@ -35,12 +36,13 @@ async function failure(res) {
   return Object.assign(new Error(message), { status: res.status });
 }
 
-async function chat({ baseUrl, model, apiKey, fetchImpl = fetch }, body) {
+// `signal` is the caller's (a run's Stop); the time limit still applies on top of it.
+async function chat({ baseUrl, model, apiKey, fetchImpl = fetch }, body, signal) {
   return fetchImpl(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(await authHeaders(apiKey)), ...ACCESS },
     body: JSON.stringify({ model, ...(REASONING ? { reasoning_effort: REASONING } : {}), ...body, max_tokens: withThinking(body.max_tokens) }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: boundedSignal(TIMEOUT_MS, signal),
   });
 }
 
@@ -70,7 +72,7 @@ export function openaiComplete(cfg) {
     // models occasionally slip on syntax, so they're shown the error and asked again.
     const wantsJson = /\bjson\b/i.test(system) || /\bjson\b/i.test(user);
     for (let attempt = 0; ; attempt++) {
-      const res = await chat(cfg, { max_tokens: opts?.maxTokens ?? 2000, messages, ...(attempt ? { temperature: 0.2 } : {}) });
+      const res = await chat(cfg, { max_tokens: opts?.maxTokens ?? 2000, messages, ...(attempt ? { temperature: 0.2 } : {}) }, opts?.signal);
       if (!res.ok) throw await failure(res);
       const body = await res.json();
       if (body === null || typeof body !== "object") throw new Error("The model server answered with no completion.");
@@ -112,7 +114,7 @@ export function openaiAsAnthropicFetch(cfg) {
       }
     }
     const tools = (req.tools ?? []).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
-    const res = await chat(cfg, { max_tokens: req.max_tokens, messages, ...(tools.length ? { tools } : {}) });
+    const res = await chat(cfg, { max_tokens: req.max_tokens, messages, ...(tools.length ? { tools } : {}) }, init?.signal);
     if (!res.ok) throw await failure(res);
     const out = await res.json();
     if (out === null || typeof out !== "object") throw new Error("The model server answered with no completion.");
