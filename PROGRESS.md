@@ -1378,3 +1378,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Test** (`test/conjure.test.js`, 1 new): `refine` refuses `null`, `42`, `"text"`, `[]` and unparseable text with a `ConjureError` naming conjure.json.
 - **Not changed:** the list and preview routes in `src/cli.js` and `src/server.js` already skip a bad `conjure.json` inside a try block, so they were not touched.
 - Tests: 474 passing, 0 failing (was 473; 1 new). README test count updated to 474.
+
+## Round 79 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (after `8e31028`): 474 passing, 0 failing, 59 suites, exit 0.
+- **Brief top priority (Cognito):** still removed. `test/cognito-removed.test.js` guards it; `test/cid.test.js` covers the provider drop.
+- **Store checks re-read:** `targetSdkVersion` is 35 (`android/AndroidManifest.xml`); the signed-out sign-in page links `/privacy` (round 76); the CSP in `src/server.js` (`HTML_CSP_REPORT_ONLY`) allows only this origin and the two Amplitude hosts in `connect-src`.
+- **Still open, unchanged from round 89:** items 1 to 7 need William's decision (release host and cleartext, HRVST consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus or another repo.
+- **Not changed, and why:** no unblocked item can be built and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
+- Tests: 474 passing, 0 failing (unchanged).
