@@ -4,6 +4,7 @@
 // the search-api.webSearch.user role) or a fixed key (CONJURE_SEARCH_KEY, scope yc.search-api.execute).
 // The folder is CONJURE_SEARCH_FOLDER, else the model folder (CONJURE_LLM_PROJECT).
 import { authHeaders } from "../llm-auth.js";
+import { boundedSignal } from "../timeout-signal.js";
 import { decodeEntities } from "./crawl.js";
 
 export const SEARCH_URL = "https://searchapi.api.cloud.yandex.net/v2/web/search";
@@ -50,7 +51,7 @@ const hostOf = (u) => {
  * @param {string} query
  * @param {{ count?: number, lang?: string, fresh?: boolean, fetchImpl?: typeof fetch, env?: NodeJS.ProcessEnv, signal?: AbortSignal }} [o]
  */
-export async function yandexSearch(query, { count = 10, lang, fresh = false, fetchImpl = fetch, env = process.env, signal } = {}) {
+export async function yandexSearch(query, { count = 10, lang, fresh = false, fetchImpl = fetch, env = process.env, signal, timeoutMs = 15000 } = {}) {
   const folderId = env.CONJURE_SEARCH_FOLDER || env.CONJURE_LLM_PROJECT;
   // Russian-language questions search Yandex.ru (region Russia); anything else searches yandex.com worldwide.
   const ru = (lang ?? (/[а-яё]/i.test(query) ? "ru" : "en")) === "ru";
@@ -73,7 +74,7 @@ export async function yandexSearch(query, { count = 10, lang, fresh = false, fet
     method: "POST",
     headers: { "content-type": "application/json", ...(await authHeaders(env.CONJURE_SEARCH_KEY || "", { vm: !env.CONJURE_SEARCH_KEY })) },
     body: JSON.stringify(body),
-    signal: signal ?? AbortSignal.timeout(15000),
+    signal: boundedSignal(timeoutMs, signal),
   });
   const out = await res.json().catch(() => null);
   if (!res.ok) throw new Error(`Yandex Search answered ${res.status}: ${out?.message || out?.error?.message || "error"}`);

@@ -1472,3 +1472,15 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not changed:** `CONJURE_CLIENT_VERSION` stays `1.0.0` (products sync the copy from this file, so a version bump is a release call). The `timeoutMs` default of 300 s for `wait()` is unchanged.
 - README test line updated to 479.
 - Tests: 479 passing, 0 failing (was 475; 4 new).
+
+## Round 5 overnight build (2026-12-03): fix: a caller's signal switched off the time limit on search and model calls
+
+- **Bug:** three outbound calls used `signal ?? AbortSignal.timeout(n)`. When the caller passed a signal (the server's run and search controllers always do), the time limit was dropped and only the caller's abort could end the request. A hung Yandex Search, VEIL Search or open-weights model server would stall the run or search until someone cancelled it by hand. The same class of bug as round 4's client SDK fix, but on the server.
+  - `src/search/yandex.js` (`yandexSearch`), `src/search/veil.js` (`veilSearch`), `src/providers.js` (`OpenWeightsProvider.turn`).
+- **Fix:** new `src/timeout-signal.js` `boundedSignal(ms, signal)`, which fires on the caller's abort or on the time limit, whichever comes first. The three calls use it. `yandexSearch` and `veilSearch` take a `timeoutMs` option (default 15 s, unchanged), so tests can run fast. The open-weights limit is still `timeoutMs` on the provider (default 10 min).
+- `src/search/crawl.js` already combined the two signals with `AbortSignal.any`, so it was not affected.
+- **Tests:** `test/timeout-signal.test.js` (3 tests: the limit alone, a caller signal that never aborts, a caller's abort with its reason). `test/bounded-requests.test.js` (3 tests, each with a fetch that never answers and a caller signal that never aborts: a hung model call ends on its limit; a hung Yandex call falls back to VEIL, which answers; a hung VEIL call ends on its limit). A hung call with the old code would have waited with no end, so these tests carry no separate timeout guard; a hang would show as a stalled test run, not a clean failure.
+- README test line updated to 485.
+- Tests: 485 passing, 0 failing (was 479; 6 new).
+- **Not changed:** the Claude path (`ClaudeProvider`) uses the SDK's own `timeout` option, which is already a time limit, so it was not touched.
+- **Still open:** the items from round 89 are unchanged (William's decisions, or work in another repo).

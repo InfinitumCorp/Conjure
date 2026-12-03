@@ -1,6 +1,7 @@
 // Web search for Conjure Search through VEIL Search (infinitumveil.app/api/search): Infinitum's own
 // engine, VEILBot's index blended with the web APIs VEIL holds keys for, Hacker News, Stack Overflow
 // and Wikipedia. Needs no key here. Turned on with VEIL_SEARCH_URL; the query goes in the POST body.
+import { boundedSignal } from "../timeout-signal.js";
 import { decodeEntities } from "./crawl.js";
 
 /** The VEIL Search endpoint from the environment, or null. Must be https (http only on localhost). */
@@ -26,14 +27,14 @@ const hostOf = (u) => {
 };
 
 /** One web search through VEIL. Resolves to up to `count` results: [{ url, domain, title, snippet }]. */
-export async function veilSearch(query, { count = 10, fetchImpl = fetch, env = process.env, signal } = {}) {
+export async function veilSearch(query, { count = 10, fetchImpl = fetch, env = process.env, signal, timeoutMs = 15000 } = {}) {
   const url = veilUrl(env);
   if (!url) throw new Error("VEIL Search isn't configured (VEIL_SEARCH_URL)");
   const res = await fetchImpl(url, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ q: String(query).slice(0, 400) }),
-    signal: signal ?? AbortSignal.timeout(15000),
+    signal: boundedSignal(timeoutMs, signal),
   });
   const out = await res.json().catch(() => null);
   if (!res.ok) throw new Error(`VEIL Search answered ${res.status}: ${out?.error || "error"}`);

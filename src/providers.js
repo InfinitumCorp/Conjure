@@ -150,6 +150,7 @@ export class MockProvider {
 // ---------------------------------------------------------------------------- Open weights
 
 import { parseUrls, poolFor, redactMessages } from "./resilience.js";
+import { boundedSignal } from "./timeout-signal.js";
 
 /**
  * Keyless open-weight models for the forge loop: Ollama, llama.cpp, vLLM, LM
@@ -243,7 +244,7 @@ export class OpenWeightsProvider {
       // The VM's own Yandex token only goes to the shared model server (CONJURE_LLM_URL).
       headers: { "content-type": "application/json", ...(await authHeaders(this.apiKey, { vm: this.viaGateway })), ...this.extraHeaders },
       body: JSON.stringify(body),
-      signal: signal ?? AbortSignal.timeout(this.timeoutMs),
+      signal: boundedSignal(this.timeoutMs, signal),
     });
     if (!res.ok) throw await openWeightsFailure(res);
     const out = await res.json();
