@@ -1089,3 +1089,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Brief top priority (Cognito):** unchanged; guarded by `test/cognito-removed.test.js`.
 - **Not changed, and why:** the round 89 list is unchanged (items 1 to 9). Items 1 to 7 need William's decision, and items 8 and 9 are in infinitum-nexus. Nothing else in the repo is unfinished and checkable offline.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 43 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `3d837cd`): 471 passing, 0 failing, exit 0.
+- **Brief top priority (Cognito):** unchanged; `grep -ri cognito` outside `node_modules` still hits only this log, the guard tests (`test/cognito-removed.test.js`, `test/no-committed-secrets.test.js`) and the `cognito` drop check in `test/cid.test.js`.
+- **ACCESS_NETWORK_STATE (round 89 item 7):** still cannot be settled offline. `android/` has no Amplitude AAR (`**/*amplitude*.aar` finds nothing), and `android/scripts/fetch-deps.sh` needs network access to fetch it.
+- **Not changed, and why:** the round 89 list is unchanged (items 1 to 9). Each open item needs William's decision or work in another repo, and none can be finished and verified here without inventing a value or changing the Android layout.
+- Tests: 471 passing, 0 failing (unchanged).
