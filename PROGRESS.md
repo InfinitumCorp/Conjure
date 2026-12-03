@@ -896,4 +896,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Sign-in screen (rules section 1):** `src/server.js` still offers "Sign in with Cumulus ID" and "Create a Cumulus ID", and names Google and Apple only from the issuer's own provider list (round 36). The Russia mirror setting (`CID_ISSUER`) is still in place.
 - **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision (release host, consent gate, AdMob IDs, retention, Android Delete account and Settings/About placement, App Bundle and signing, `ACCESS_NETWORK_STATE`). Items 8 and 9 are in infinitum-nexus, outside this repo.
 - **Not changed, and why:** no unblocked item could be built and verified offline without inventing a value, changing the layout, or touching another repo. This round adds only this log entry.
+
+## Round 98 (2026-12-03): sweep for the next store item; baseline green, no code changed
+
+- **Baseline:** `npm test` on the branch: 469 passing, 0 failing.
+- **Brief top priority (Cognito):** still no Cognito, Amplify or Amazon sign-in path in shipped files; `test/cognito-removed.test.js` guards it.
+- **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision. Items 8 and 9 are in infinitum-nexus, outside this repo.
+- **Not changed, and why:** the same as rounds 92 to 97. Every remaining item needs a decision, a live credential, or work in another repo. This round adds only this log entry.
+- Tests: 469 passing, 0 failing (unchanged).
 - Tests: 469 passing, 0 failing (unchanged).
