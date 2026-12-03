@@ -126,8 +126,11 @@ function validateInput(name, input) {
   return `unknown tool ${name}`;
 }
 
+/** Folder-safe name for a deliverable. Letters and digits in any script are kept (a Russian plan name
+ * stays readable); marks are kept so scripts like Hindi don't split words. Everything else becomes "-". */
 export function slugify(s) {
-  return (s || "conjured").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "conjured";
+  const base = (s || "conjured").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+  return Array.from(base).slice(0, 48).join("").replace(/-+$/, "") || "conjured";
 }
 
 export class ConjureError extends Error {}

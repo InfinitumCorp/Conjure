@@ -84,6 +84,14 @@ test("engine rejects bad tool input and refusals", async () => {
 test("slugify", () => {
   assert.equal(slugify("Pomodoro Timer!"), "pomodoro-timer");
   assert.equal(slugify(""), "conjured");
+  // Non-Latin names keep their letters rather than falling back to "conjured".
+  assert.equal(slugify("Таймер Помодоро!"), "таймер-помодоро");
+  assert.equal(slugify("कार्य सूची"), "कार्य-सूची");
+  // Symbols and separators still become dashes; no path characters survive.
+  assert.equal(slugify("a/b\\c:d*e"), "a-b-c-d-e");
+  // Long names are cut to 48 characters (code points) with no trailing dash.
+  assert.equal(slugify("ab-".repeat(30)), "ab-".repeat(15) + "ab"); // 47 characters: the 48th would be a dash
+  assert.equal(slugify("🚀".repeat(60)), "conjured");
 });
 
 test("ClaudeProvider sends the expected request shape", async () => {

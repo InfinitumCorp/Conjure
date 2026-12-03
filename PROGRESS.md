@@ -235,6 +235,16 @@ Branch: `feat/conjure-build-2026-12-03`. Milestones and their status live in `MI
   - Tests: 378 passing, 0 failing (was 377).
 - Offline sweep: the open M5, M6 and M7 items still need live services, so none was attempted.
 
+## Round 29 (2026-12-03)
+
+- **Deliverable folder names kept non-Latin letters** (`src/engine.js` `slugify`, test in `test/conjure.test.js`)
+  - `slugify` kept only `a-z0-9`, so a plan named in Russian (`Таймер Помодоро`) became an empty name and the folder fell back to `conjured-<time>`. Every Russian-language run was named the same way. Hindi and other scripts with combining marks would also have split words.
+  - Letters, digits and combining marks in any script are now kept (`\p{L}\p{M}\p{N}`). Every other character still becomes a dash, so path separators and punctuation never reach the folder name. The 48-character cut now counts code points, so an emoji is never split, and a trailing dash left by the cut is removed.
+  - The zip download header already sanitises the name to `[^\w.-]`, so the non-ASCII name cannot reach it. The zip's internal entry names already use the UTF-8 flag.
+  - New assertions cover Cyrillic, Devanagari, path-like symbols, the 48-character cut and an all-emoji name falling back to `conjured`.
+  - Tests: 378 passing, 0 failing (unchanged count: assertions were added to the existing `slugify` test).
+- Offline sweep: spot-checked the exported helpers in `src/` against `test/` (for example `parsePlan`, `GeoDB`, `EndpointPool`, `withThinking`, `formatFailures`); each is referenced by at least one test. The open M5, M6 and M7 items still need live services, so none was attempted.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
