@@ -1081,3 +1081,11 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Open list:** the round 89 items (1 to 9) are unchanged. Items 1 to 7 need William's decision; items 8 and 9 are in infinitum-nexus, outside this repo. MILESTONES.md items M5, M6 and M7 still need live services, credentials or AWS changes.
 - **Not changed, and why:** nothing in the open list can be finished and verified offline without inventing a value, changing the Android layout, or touching another repo. This round adds only this entry.
 - Tests: 471 passing, 0 failing (unchanged).
+
+## Round 42 overnight build (2026-12-03): sweep for an unblocked item; baseline green, no code changed
+
+- **Baseline:** `npm test` on `feat/conjure-build-2026-12-03` (clean tree at `917f918`): 471 passing, 0 failing, exit 0.
+- **Local links in `public/`:** every `href` and `src` that starts with `/` in `index.html`, `dashboard.html`, `account-delete.html` and `privacy.html` resolves to a file in `public/`, and the page routes they point at (`/login`, `/privacy`, `/account/delete`, `/studio`, `/dashboard`) are served in `src/server.js`. No broken link found.
+- **Brief top priority (Cognito):** unchanged; guarded by `test/cognito-removed.test.js`.
+- **Not changed, and why:** the round 89 list is unchanged (items 1 to 9). Items 1 to 7 need William's decision, and items 8 and 9 are in infinitum-nexus. Nothing else in the repo is unfinished and checkable offline.
+- Tests: 471 passing, 0 failing (unchanged).
