@@ -362,6 +362,17 @@ Source: `STORE-LAUNCH-RULES.md` section 2 (Apple 5.1.1(v): deletion that can be 
 
 **Still open:** the Android in-app Delete account control and its placement; the Android privacy link in Settings or About; retention periods (William's decision); the release host and cleartext traffic; the store consent gate (section 5); the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
 
+## Round 40 (2026-12-03): store launch, privacy policy link on the Conjure page
+
+Source: `STORE-LAUNCH-RULES.md` section 3 ("every app links its privacy policy inside the app (Settings or About)"). The Conjure page has no Settings or About screen, so its footer is the in-app place, as the deletion page's footer already is.
+
+- **`public/index.html`**: the footer now reads "Conjure™ · Infinitum Corporation · Privacy policy", linking `/privacy`. It is visible signed out as well, so a reviewer can reach it before signing in. The footer's existing text and button and the layout are unchanged.
+- **Test** (`test/privacy-link.test.js`, new, 2 tests): the footer carries the link and it is not hidden; the server serves `/privacy` before sign-in.
+- **Not done:** the staff dashboard has no privacy link (it is staff-only). The Android app's Settings or About screen still does not exist, so the Android privacy link is still open.
+- Tests: 425 passing, 0 failing (was 423; 2 new).
+
+**Still open:** the Android privacy link in Settings or About; retention periods (William's decision); the release host and cleartext traffic; the store consent gate (section 5); the in-app Delete account control on Android; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo).
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
