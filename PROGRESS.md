@@ -494,6 +494,14 @@ Source: the brief's "add or extend tests for what you change" and the open sweep
 
 **Still open:** unchanged from round 48. Every item needs a decision from William or access outside this repo: the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Android App Bundle; the Cumulus ID `provider` hint and direct Google and Apple buttons; the enforcing CSP; the `id.cumuluscloud.app/id/bar.js` connect-src check.
 
+## Round 52 (2026-12-03): fix: request bodies split inside a multi-byte character were corrupted
+
+- **Bug fixed** (`src/body.js` new, `src/server.js` imports it): `readJson` built the body with `body += chunk`, decoding each network chunk separately. A UTF-8 character split across two chunks (a Cyrillic letter, a Hindi mark, an emoji) became replacement characters, so the intent sent to the model could differ from what the user typed. Conjure's Russian-language builds and the Russia models make this a real path. Reproduced before the fix: the first letter of `Таймер Помодоро` came out as `��аймер`.
+- **Fix:** the raw bytes are joined first and decoded once. The 16 KiB limit now counts bytes, not characters, so it is the size the client sent (a Cyrillic body is about twice its character count). The function moved unchanged in shape into its own module so it can be tested without starting the server; the callers are untouched.
+- **Tests** (`test/body.test.js`, new, 7 tests): a split inside a two-byte letter; every possible split of a body containing 4-byte emoji; string chunks; the byte limit refusing a 6 KB Cyrillic body under a 4 KB limit; the limit holding across any chunking; invalid JSON and empty bodies still throwing, so routes still answer 400.
+- Tests: 441 passing, 0 failing (was 434; 7 new). README test count updated to 441.
+- **Not checked:** the change is in shared request parsing for every POST route, so the existing server and SDK tests were run; no live server was run. Behaviour changes only for bodies whose byte size is over the limit while their character count was under it. For the 16 KiB routes this matters only for an intent close to the 4000-character cap written in 4-byte characters (emoji): such a request now gets 400 "invalid JSON" on the routes that map a `readJson` error to that message. The prediction interview route rethrows any error that is not a `SyntaxError`, so there an oversized body fails as it already did before this round (not a 400). Russian and other 2–3 byte text up to the cap still fits. If that edge matters, raise the byte limit on `/api/conjure` and `/api/refine` in `src/server.js`; left as is, because the 16 KiB cap was already the intended ceiling.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.

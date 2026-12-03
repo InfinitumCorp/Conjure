@@ -1,0 +1,14 @@
+// Reads a JSON request body. The raw bytes are joined first and decoded once: decoding each chunk
+// on its own turns a multi-byte UTF-8 character (Cyrillic, Hindi, emoji) split across two chunks
+// into replacement characters. The limit counts bytes, so it is the size the client actually sent.
+export async function readJson(req, limit = 16 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+    size += buf.length;
+    if (size > limit) throw new Error("body too large");
+    chunks.push(buf);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}

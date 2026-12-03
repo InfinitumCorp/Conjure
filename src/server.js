@@ -10,6 +10,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { conjure, refine, ConjureError, ConjureCancelled } from "./engine.js";
 import { makeProvider, liveModelConfigured, mockMode, DEFAULT_OUT } from "./config.js";
 import { zipDeliverable } from "./zip.js";
+import { readJson } from "./body.js";
 import { cidConfig, startSignIn, finishSignIn, clearPending, socialProviders } from "./cid.js";
 import { AccessStore, KNOWN_PRODUCTS } from "./access.js";
 import { PlanLookup } from "./plans.js";
@@ -128,14 +129,6 @@ async function serveFile(res, file) {
   }
 }
 
-async function readJson(req, limit = 16 * 1024) {
-  let body = "";
-  for await (const chunk of req) {
-    body += chunk;
-    if (body.length > limit) throw new Error("body too large");
-  }
-  return JSON.parse(body);
-}
 
 // --- Access control (only when CONJURE_ACCESS_TOKEN is set; otherwise local and open) ---
 const COOKIE = "conjure_session";
