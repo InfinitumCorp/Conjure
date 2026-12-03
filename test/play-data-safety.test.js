@@ -77,6 +77,14 @@ describe("docs/play-data-safety.md matches the Android code", () => {
     assert.doesNotMatch(manifest, /com\.google\.android\.gms\.permission\.AD_ID/);
   });
 
+  test("an AdMob app ID in the manifest is disclosed in the doc while ads are off", () => {
+    const declared = /com\.google\.android\.gms\.ads\.APPLICATION_ID/.test(manifest);
+    const disclosed = /com\.google\.android\.gms\.ads\.APPLICATION_ID/.test(doc);
+    assert.equal(disclosed, declared, "the doc must mention the AdMob app ID meta-data exactly when the manifest declares it");
+    if (declared) assert.match(doc, /AdMob app ID/);
+    assert.match(ads, /ADS_ENABLED = false/);
+  });
+
   test("the release server setting exists and the doc tells the reader to set it", () => {
     assert.ok(existsSync(path.join(root, "android", "res", "values", "config.xml")));
     assert.match(read("android", "res", "values", "config.xml"), /name="server_url"/);

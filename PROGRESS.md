@@ -862,3 +862,12 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Local mode (`src/server.js` `principal`, `LOCAL`):** with no access store, the caller is `kind: "staff"`, so `POST /api/account/delete` returns 403 before any folder is touched. The local build folder cannot be removed through this route.
 - **Not changed, and why:** the open items are still the round 89 list (items 1 to 9), each needing William's decision or access outside this repo. No unblocked item could be built and verified offline without inventing a value or changing the layout, so this round adds only this log entry.
 - Tests: 468 passing, 0 failing (unchanged).
+
+## Round 94 (2026-12-03): AdMob app ID disclosed in the data-safety doc
+
+- **Baseline:** `npm test` on the branch: 468 passing, 0 failing, no hang.
+- **Gap found:** `android/AndroidManifest.xml` declares a `com.google.android.gms.ads.APPLICATION_ID` meta-data entry (an AdMob app ID), but no Ads SDK is in the build and `AdsConfig.ADS_ENABLED` is `false`. `docs/play-data-safety.md` said only that no ad data is declared, so the doc did not match the shipped manifest. Play Console can detect an AdMob app ID in the APK.
+- **Change:** `docs/play-data-safety.md` (Ads section) now names the meta-data entry and says it stays until William decides the AdMob IDs (round 89 item 3). The manifest is unchanged, because removing it is part of that decision.
+- **Test:** `test/play-data-safety.test.js` gains one test. The doc must mention the AdMob app ID exactly when the manifest declares it, and `ADS_ENABLED` must be `false`.
+- **Not changed:** the open items are the round 89 list (items 1 to 9). Each still needs William's decision or access outside this repo.
+- Tests: 469 passing, 0 failing (was 468; 1 new). Full-suite run is in the commit check below.

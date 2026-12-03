@@ -57,6 +57,8 @@ Data safety answer to give for this: **Other (user-generated prompts and files)*
 
 `android/src/com/conjure/app/AdsConfig.java` sets `ADS_ENABLED = false`. No Google Mobile Ads or UMP SDK is in the build, and no ad is shown. So no advertising ID is collected and no ad data is declared.
 
+One thing is declared that the code does not use: `android/AndroidManifest.xml` carries a `com.google.android.gms.ads.APPLICATION_ID` meta-data entry (an AdMob app ID) with no Ads SDK in the build. Play Console can detect an AdMob app ID in the uploaded APK, so the Console answer must account for it until William decides the AdMob IDs (open item 3 in the round 89 list). It is not removed here, because that changes the manifest while the decision is open.
+
 Ads: off. When ads are switched on, this file must be updated first: declare advertising data, use the UMP consent form in the EEA and UK, and request the advertising ID only with consent.
 
 ## Deletion
