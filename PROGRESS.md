@@ -563,6 +563,17 @@ Source: the brief's "TOP PRIORITY" (remove Amazon Cognito sign-in) and `STORE-LA
 - **Not done, and why:** the open items in the rounds above all need a decision from William or access outside this repo (listed in round 48 and round 58). This round found no unblocked item that could be built and tested offline in one small increment. Ads stay off (`AdsConfig.ADS_ENABLED = false`), so the UMP consent work is not needed yet.
 - **Open for the next round:** the Android App Bundle (needs a build-tool decision); the test for the `guardRequests` wiring in `src/server.js` (round 58 noted it, and it needs a way to force a handler throw, such as a test-only route or a seam in `server.js`).
 
+## Round 60 (2026-12-03): test for the crash guard wired into the real server
+
+Source: round 59's open item (the `guardRequests` wiring in `src/server.js` had only unit tests on the wrapper).
+
+- **No source change.** `src/server.js` already wraps both listeners (main on line 594, preview on line 787) with `guardRequests`; the wiring was correct, just untested end to end.
+- **Test** (`test/guard-wiring.test.js`, new, 1 test): starts the real server as a child process (as `test/server.test.js` does) and sends the raw target `//[`. That makes `new URL(req.url, base)` throw inside the main handler. The test requires a 500 `{"error":"internal error"}` answer, a `request failed: GET //` log line, and then a normal `/healthz` 200 from the same process, which must not have exited. Without the guard, that rejection is unhandled and Node exits, so the test would fail.
+- **Found while probing (not changed):** the request path is not the only input that reaches `new URL`; any future unguarded throw now costs one request, not the server.
+- Tests: 452 passing, 0 failing (was 451; 1 new). README test count updated to 452.
+
+**Still open:** unchanged from round 59. The Android App Bundle (needs a build-tool decision); the Android in-app Delete account control and Settings/About privacy link; retention periods; the release host and cleartext traffic; the HRVST consent gate; the ad unit IDs; `ACCESS_NETWORK_STATE`; the Cumulus ID `provider` hint and direct Google and Apple buttons (outside this repo); the enforcing CSP and the `id.cumuluscloud.app/id/bar.js` connect-src check.
+
 ## Next candidates
 
 - Live items in M5 and M7 once credentials are configured by the owner. Do not invent keys.
