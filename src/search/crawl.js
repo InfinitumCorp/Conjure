@@ -15,6 +15,26 @@ const TIMEOUT_MS = 8000;
 const MAX_REDIRECTS = 4;
 const UA = "ConjureBot/1.0 (+https://conjure.infinitumcorporation.ai; Infinitum Corporation research)";
 
+function ipv6Groups(ip) {
+  let s = String(ip).toLowerCase().replace(/%.*$/, "");
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  if (dotted) {
+    const p = dotted[1].split(".").map(Number);
+    if (p.length !== 4 || p.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    s = s.slice(0, -dotted[1].length) + `${((p[0] << 8) | p[1]).toString(16)}:${((p[2] << 8) | p[3]).toString(16)}`;
+  }
+  const parts = s.split("::");
+  if (parts.length > 2) return null;
+  const head = parts[0] ? parts[0].split(":") : [];
+  const tail = parts.length === 2 && parts[1] ? parts[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (parts.length === 1 ? head.length !== 8 : missing < 1) return null;
+  const raw = [...head, ...(parts.length === 2 ? Array(missing).fill("0") : []), ...tail];
+  if (raw.length !== 8 || raw.some((h) => !/^[0-9a-f]{1,4}$/.test(h))) return null;
+  return raw.map((h) => parseInt(h, 16));
+}
+const embeddedV4 = (g, i) => `${g[i] >> 8}.${g[i] & 255}.${g[i + 1] >> 8}.${g[i + 1] & 255}`;
+
 /** True for addresses that must never be fetched: private, loopback, link-local, metadata, multicast, reserved. */
 export function blockedAddress(ip) {
   if (net.isIPv4(ip)) {
@@ -27,11 +47,19 @@ export function blockedAddress(ip) {
       (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
   }
   if (net.isIPv6(ip)) {
-    const v = ip.toLowerCase();
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
-    if (mapped) return blockedAddress(mapped[1]);
-    return v === "::" || v === "::1" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe8") ||
-      v.startsWith("fe9") || v.startsWith("fea") || v.startsWith("feb") || v.startsWith("ff") || v.startsWith("64:ff9b");
+    const g = ipv6Groups(ip);
+    if (!g) return true;
+    const zeros = (n) => g.slice(0, n).every((x) => x === 0);
+    if (zeros(5) && g[5] === 0xffff) return blockedAddress(embeddedV4(g, 6));
+    if (zeros(6)) return true;
+    if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return blockedAddress(embeddedV4(g, 6));
+    if (g[0] === 0x64 && g[1] === 0xff9b) return true;
+    if (g[0] === 0x2002) return blockedAddress(embeddedV4(g, 1));
+    if (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0xdb8)) return true;
+    if ((g[0] & 0xfe00) === 0xfc00) return true;
+    if ((g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0) return true;
+    if ((g[0] & 0xff00) === 0xff00) return true;
+    return false;
   }
   return true;
 }
