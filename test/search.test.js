@@ -10,10 +10,10 @@ import { SearchService } from "../src/search/index.js";
 
 describe("crawler safety", () => {
   test("private, loopback, link-local and metadata addresses are blocked", () => {
-    for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "0.0.0.0", "100.64.0.1", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "224.0.0.1"]) {
+    for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "0.0.0.0", "100.64.0.1", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "64:ff9b::a00:1", "2002:7f00:1::", "224.0.0.1"]) {
       assert.equal(blockedAddress(ip), true, ip);
     }
-    for (const ip of ["93.158.134.3", "8.8.8.8", "172.32.0.1", "2a02:6b8::2:242"]) assert.equal(blockedAddress(ip), false, ip);
+    for (const ip of ["93.158.134.3", "8.8.8.8", "172.32.0.1", "2a02:6b8::2:242", "::ffff:8.8.8.8", "64:ff9b::808:808"]) assert.equal(blockedAddress(ip), false, ip);
   });
 
   test("only public http(s) URLs on standard ports are accepted", () => {
