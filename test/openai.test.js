@@ -3,6 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { openaiComplete, openaiAsAnthropicFetch } from "../src/predict/openai.js";
 
+// Hermetic: an ambient GEMINI_API_KEY/GOOGLE_API_KEY routes calls through the live Gemini
+// free tier instead of the injected fake server.
+delete process.env.GEMINI_API_KEY;
+delete process.env.GOOGLE_API_KEY;
+
 function fakeServer(reply) {
   const seen = [];
   const fetchImpl = async (url, init) => {

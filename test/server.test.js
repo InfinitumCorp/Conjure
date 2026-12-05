@@ -269,7 +269,7 @@ describe("server without sign-in (local default)", () => {
 describe("live only: a server with no model refuses work instead of faking it", () => {
   let s;
   before(async () => {
-    s = await startServer({ CONJURE_MOCK: "", CONJURE_LLM_URL: "", CONJURE_OPEN_WEIGHTS_URL: "", CONJURE_OPEN_WEIGHTS_MODEL: "", CONJURE_PROVIDER: "", ANTHROPIC_AUTH_TOKEN: "", ANTHROPIC_PROFILE: "" });
+    s = await startServer({ CONJURE_MOCK: "", CONJURE_LLM_URL: "", CONJURE_OPEN_WEIGHTS_URL: "", CONJURE_OPEN_WEIGHTS_MODEL: "", CONJURE_PROVIDER: "", ANTHROPIC_AUTH_TOKEN: "", ANTHROPIC_PROFILE: "", GEMINI_API_KEY: "", GOOGLE_API_KEY: "" });
   });
   after(() => s?.stop());
 

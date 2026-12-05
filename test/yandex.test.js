@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const YANDEX = {
+  GEMINI_API_KEY: undefined,
+  GOOGLE_API_KEY: undefined,
   CONJURE_LLM_URL: "https://ai.api.cloud.yandex.net/v1",
   CONJURE_LLM_KEY: "yc-key",
   CONJURE_LLM_PROJECT: "b1gfolder",

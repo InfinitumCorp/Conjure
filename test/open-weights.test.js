@@ -3,6 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { OpenWeightsProvider } from "../src/providers.js";
 
+// Hermetic: an ambient GEMINI_API_KEY/GOOGLE_API_KEY (e.g. exported on the dev box) routes
+// every provider turn through the live Gemini free tier instead of the fake server below.
+delete process.env.GEMINI_API_KEY;
+delete process.env.GOOGLE_API_KEY;
+
 function fakeServer(reply) {
   const seen = [];
   const fetchImpl = async (url, init) => {
