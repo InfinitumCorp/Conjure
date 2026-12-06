@@ -238,7 +238,8 @@ export class OpenWeightsProvider {
       // The VM's own Yandex token only goes to the shared model server (CONJURE_LLM_URL).
       headers: { "content-type": "application/json", ...(await authHeaders(this.apiKey, { vm: this.viaGateway })), ...this.extraHeaders },
       body: JSON.stringify(body),
-      signal: signal ?? AbortSignal.timeout(this.timeoutMs),
+      // The timeout applies even when the caller passes an abort signal.
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]) : AbortSignal.timeout(this.timeoutMs),
     });
     if (!res.ok) throw await openWeightsFailure(res);
     const out = await res.json();

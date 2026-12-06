@@ -187,3 +187,17 @@ test("the gateway alone is enough to pick open weights over the mock", async () 
   await withEnv({ ...GATEWAY }, async () => assert.equal(openWeightsConfigured(), true));
   await withEnv({ ...GATEWAY, CONJURE_LLM_URL: undefined }, async () => assert.equal(openWeightsConfigured(), false));
 });
+
+test("timeout still applies when the caller passes an abort signal", async () => {
+  const fetchImpl = (url, init) =>
+    new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+  const p = new OpenWeightsProvider({ baseUrl: "http://m/v1", fetchImpl, timeoutMs: 30 });
+  const ctl = new AbortController();
+  await assert.rejects(p.turn({ system: "s", messages: [{ role: "user", content: "x" }], signal: ctl.signal }));
+  // and the caller's signal still aborts it
+  const p2 = new OpenWeightsProvider({ baseUrl: "http://m/v1", fetchImpl, timeoutMs: 60_000 });
+  const c2 = new AbortController();
+  const pending = p2.turn({ system: "s", messages: [{ role: "user", content: "x" }], signal: c2.signal });
+  c2.abort(new Error("stop"));
+  await assert.rejects(pending, /stop/);
+});
