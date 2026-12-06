@@ -188,8 +188,14 @@ describe("prediction service with staff sign-in", () => {
     assert.ok(Array.isArray(m.notes) && m.notes.every((n) => typeof n === "string" && n.length > 10));
     assert.ok(Array.isArray(m.leaders) && Array.isArray(m.entities));
     assert.equal(typeof m.voices.heardShare, "number");
+    // The story layer rides beside the model: an arc every product can render.
+    const st = v.story;
+    assert.ok(st && typeof st.headline === "string" && st.headline.length > 5, JSON.stringify(v.story ?? null));
+    assert.equal(typeof st.tableau, "string");
+    assert.ok(Array.isArray(st.lines) && st.lines.length >= 2);
     // The report itself also carries it, so products reading `report` see the same numbers.
     assert.equal(v.report?.model?.probability.ensemble, p.ensemble);
+    assert.equal(v.report?.story?.headline, st.headline);
   });
 });
 

@@ -1,4 +1,4 @@
-// Synced from infinitum-nexus packages/conjure/src/conjure.ts @ f9ee9f7c. Do not edit here; edit Nexus and re-run scripts/sync-nexus.mjs.
+// Synced from infinitum-nexus packages/conjure/src/conjure.ts @ 88bedf8a. Do not edit here; edit Nexus and re-run scripts/sync-nexus.mjs.
 /**
  * Conjure™: the swarm prediction feature built into Infinitum products.
  *
@@ -95,6 +95,8 @@ export interface Simulation {
   report?: Report;
   /** Modeling layer read-out, attached when a report is written (no extra AI calls). */
   model?: ForecastModel;
+  /** Story-layer digest of the run's arc, attached with the model. */
+  story?: SwarmStory;
   calls: number;
   maxCalls: number;
   forkedFrom?: { id: string; round: number };
@@ -113,6 +115,8 @@ export interface Report {
   steps: { tool: string; input: Record<string, unknown> }[];
   /** Modeling layer (conjure-model-v2): computed from the simulation itself, no extra AI calls. */
   model?: ForecastModel;
+  /** Story layer (conjure-story-v1): narrative digest attached beside the model. */
+  story?: SwarmStory;
 }
 
 /* ---------------- Modeling layer (types) ---------------- */
@@ -483,6 +487,10 @@ function reportTools(sim: Simulation): LlmTool[] {
       run: (i) => { const p = byId.get(str(i.agentId, 20)); if (!p) throw new Error("No such agent"); return p; } },
     { name: "model_summary", description: "The swarm's own aggregate: ensemble yes-probability with a resampling band, round-by-round trajectory, polarization, loudest voices.", input_schema: { type: "object", properties: {} }, effect: "read",
       run: () => forecastModel(sim) },
+    { name: "echo_chambers", description: "Who talks to whom: reply-graph interactions across camps, within-camp chambers of 3+ agents, and the bridges who cross.", input_schema: { type: "object", properties: {} }, effect: "read",
+      run: () => echoChambers(sim) },
+    { name: "story", description: "The run as an arc: biggest mover with their most-liked quote, turning point relative to news, the phrase everyone repeats, top post.", input_schema: { type: "object", properties: {} }, effect: "read",
+      run: () => swarmStory(sim) },
   ];
 }
 
@@ -515,6 +523,9 @@ Be calibrated: a simulation of ${sim.personas.length} agents is evidence, not pr
   }
   report.model = model;
   sim.model = model;
+  const story = swarmStory(sim);
+  report.story = story;
+  sim.story = story;
   sim.report = report;
   return report;
 }
@@ -720,7 +731,312 @@ export function forecastModel(sim: Simulation, opts: { reportProbability?: numbe
   };
 }
 
-/* ---------------- 4. Interview an agent ---------------- */
+/* ---------------- 3c. Story & futures layer (conjure-story-v1) ---------------- */
+
+/**
+ * conjure-story-v1: narrative and counterfactual read-outs over a simulation, all pure
+ * computation on what already happened — no extra AI calls anywhere in this layer.
+ * Products use these to make a forecast feel alive: scenario branches to actually run
+ * (fork + inject), echo chambers behind the opinion split, the run's story arc, and an
+ * embeddable SVG card for chats and dashboards.
+ */
+export const STORY_ID = "conjure-story-v1";
+
+/** A ready-to-run counterfactual: feed `event` to inject() on a fork of the simulation. */
+export interface BranchSuggestion {
+  name: string;
+  /** The god's-eye event, phrased and ready for inject(). */
+  event: string;
+  rationale: string;
+  /** Which pole this branch pushes toward ("undecided" means it scrambles the race). */
+  pushesToward: "for" | "against" | "undecided";
+  /** Heuristic strength 0..1; suggestions come sorted by it. */
+  weight: number;
+}
+
+const campOf = (stance: number): "for" | "against" | "mid" => (stance > 0.2 ? "for" : stance < -0.2 ? "against" : "mid");
+
+/** Counterfactual seeds derived from the run itself: the undecided bloc, rising entities, the loudest leader, and the facts everything rests on. */
+export function suggestScenarios(sim: Simulation): BranchSuggestion[] {
+  if (!sim.personas.length) throw new ConjureError("This simulation has no agents yet");
+  const out: BranchSuggestion[] = [];
+  const last = sim.stats.at(-1);
+  const undecided = last?.split.undecided ?? 0;
+  const poles = { for: sim.poles.for || "the yes outcome", against: sim.poles.against || "the no outcome" };
+  if (undecided >= 0.15) {
+    const w = Math.min(1, 0.4 + undecided);
+    out.push(
+      {
+        name: "The wait-and-see break yes",
+        event: `A widely trusted voice comes out clearly for "${poles.for}", and several undecided groups follow within a day.`,
+        rationale: `${Math.round(undecided * 100)}% of the swarm is still undecided — their swing decides this.`,
+        pushesToward: "for",
+        weight: w,
+      },
+      {
+        name: "The wait-and-see break no",
+        event: `New details put the weakest assumption behind "${poles.for}" in doubt, and the undecided drift toward "${poles.against}".`,
+        rationale: `The same ${Math.round(undecided * 100)}% can swing the other way just as fast.`,
+        pushesToward: "against",
+        weight: w * 0.95,
+      },
+    );
+  }
+  const momentum = entityMomentum(sim);
+  const rising = momentum.find((e) => e.trend === "rising" && e.tone !== undefined) ?? momentum.find((e) => e.trend === "rising");
+  if (rising) {
+    out.push({
+      name: `${rising.name} takes over the story`,
+      event: `${rising.name} makes an unexpected announcement that dominates every feed for a round.`,
+      rationale: `Mentions of ${rising.name} are rising (${rising.mentions} so far${rising.tone !== undefined ? `, tone ${rising.tone.toFixed(2)}` : ""}).`,
+      pushesToward: rising.tone !== undefined ? (rising.tone > 0 ? "for" : rising.tone < 0 ? "against" : "undecided") : "undecided",
+      weight: 0.7,
+    });
+  }
+  const leaders = opinionLeaders(sim, 1);
+  if (leaders.length) {
+    const l = leaders[0]!;
+    out.push({
+      name: `Backlash against ${l.name}`,
+      event: `${l.name} oversteps badly; even people on ${l.direction === "against" ? 'the "no" side' : 'the "yes" side'} start arguing among themselves.`,
+      rationale: `${l.name} is the loudest voice (${l.score.toFixed(0)} engagement, leaning ${l.direction}); knocking them off message reshuffles their camp.`,
+      pushesToward: l.direction === "for" ? "against" : "for",
+      weight: 0.55,
+    });
+  }
+  if (sim.facts.length) {
+    out.push({
+      name: "The floor gives way",
+      event: `A credible report directly challenges the load-bearing fact: "${sim.facts[0]}".`,
+      rationale: "Every camp is standing on shared assumptions; breaking one moves everyone at once.",
+      pushesToward: "undecided",
+      weight: 0.65,
+    });
+  }
+  return out.sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name)).slice(0, 5);
+}
+
+export interface EchoChambers {
+  interactions: {
+    total: number;
+    /** Weight of interactions across the for/against line (undecided agents' ties count as cross). */
+    crossCamp: number;
+    crossShare: number;
+  };
+  /** Within-camp clusters of 3+ agents who mainly hear each other. */
+  chambers: { members: string[]; sampleNames: string[]; stanceMean: number }[];
+  /** Agents whose conversations cross the divide the most. */
+  bridges: { agentId: string; name: string; crossShare: number }[];
+}
+
+/** Who talks to whom inside the swarm. Ties come from replies (the one action with a known
+ * author and target); likes/reposts are counters on posts and never reveal who acted. */
+export function echoChambers(sim: Simulation): EchoChambers {
+  const byId = new Map(sim.personas.map((p) => [p.id, p]));
+  const pair = new Map<string, number>();
+  const totals = new Map<string, number>(sim.personas.map((p) => [p.id, 0]));
+  const crossTotals = new Map<string, number>(sim.personas.map((p) => [p.id, 0]));
+  let total = 0;
+  let cross = 0;
+  const linked = new Set<string>();
+  const authorOf = new Map(sim.feed.map((x) => [x.id, x.authorId]));
+  for (const x of sim.feed) {
+    if (x.authorId === "world" || !x.replyTo) continue;
+    const target = authorOf.get(x.replyTo);
+    if (!target || !byId.has(target) || target === x.authorId) continue;
+    const key = x.authorId < target ? `${x.authorId}|${target}` : `${target}|${x.authorId}`;
+    pair.set(key, (pair.get(key) ?? 0) + 2);
+    totals.set(x.authorId, totals.get(x.authorId)! + 2);
+    totals.set(target, totals.get(target)! + 2);
+    linked.add(x.authorId);
+    linked.add(target);
+    total += 2;
+    if (campOf(byId.get(x.authorId)!.stance) !== campOf(byId.get(target)!.stance)) {
+      cross += 2;
+      crossTotals.set(x.authorId, crossTotals.get(x.authorId)! + 2);
+      crossTotals.set(target, crossTotals.get(target)! + 2);
+    }
+  }
+  // Chambers: connected components over same-camp ties (camps "for"/"against" only).
+  const parent = new Map<string, string>();
+  const find = (x: string): string => {
+    let root = x;
+    while (parent.get(root) !== root) root = parent.get(root)!;
+    return root;
+  };
+  for (const [key, w] of pair) {
+    const [a, b] = key.split("|");
+    if (w >= 2 && campOf(byId.get(a!)!.stance) !== "mid" && campOf(byId.get(a!)!.stance) === campOf(byId.get(b!)!.stance)) {
+      if (!parent.has(a!)) parent.set(a!, a!);
+      if (!parent.has(b!)) parent.set(b!, b!);
+      parent.set(find(a!), find(b!));
+    }
+  }
+  const groups = new Map<string, string[]>();
+  for (const p of sim.personas) {
+    if (campOf(p.stance) === "mid" || !linked.has(p.id)) continue;
+    if (!parent.has(p.id)) continue;
+    const root = find(p.id);
+    const list = groups.get(root);
+    if (list) list.push(p.id);
+    else groups.set(root, [p.id]);
+  }
+  const chambers = [...groups.values()]
+    .filter((m) => m.length >= 3)
+    .map((members) => ({
+      members,
+      sampleNames: members.map((id) => byId.get(id)!).sort((a, b) => b.influence - a.influence).slice(0, 3).map((p) => p.name),
+      stanceMean: Math.round((members.reduce((s, id) => s + byId.get(id)!.stance, 0) / members.length) * 100) / 100,
+    }))
+    .sort((a, b) => b.members.length - a.members.length)
+    .slice(0, 4);
+  const bridges = sim.personas
+    .map((p) => ({ agentId: p.id, name: p.name, share: (crossTotals.get(p.id) ?? 0) / Math.max(1, totals.get(p.id) ?? 1), t: totals.get(p.id) ?? 0 }))
+    .filter((b) => b.t >= 3 && b.share >= 0.3)
+    .sort((a, b) => b.share - a.share)
+    .slice(0, 5)
+    .map(({ agentId, name, share }) => ({ agentId, name, crossShare: r4(share) }));
+  return { interactions: { total, crossCamp: cross, crossShare: total ? r4(cross / total) : 0 }, chambers, bridges };
+}
+
+export interface SwarmStory {
+  headline: string;
+  biggestMover?: { agentId: string; name: string; from: number; to: number; quote?: string };
+  turningPoint?: { round: number; shift: number; afterNews: boolean };
+  consensusLine?: string;
+  topPost?: { id: string; text: string; author: string; likes: number };
+  tableau: string;
+  lines: string[];
+}
+
+const STOP = new Set("the a an and or but of to in on for with at by from as that this it is are was were be been they them their you your we our i he she his her its not no yes if then than so very just about into over under more most less least".split(" "));
+
+function ngrams(posts: { authorId: string; text: string }[], min = 3, max = 6): Map<string, { n: number; authors: Set<string>; len: number }> {
+  const grams = new Map<string, { n: number; authors: Set<string>; len: number }>();
+  for (const p of posts) {
+    const words = p.text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").split(/\s+/).filter(Boolean);
+    const seen = new Set<string>();
+    for (let size = min; size <= max; size++) {
+      for (let i = 0; i + size <= words.length; i++) {
+        const slice = words.slice(i, i + size);
+        if (slice.some((w) => STOP.has(w)) && size <= 3) continue;
+        const key = slice.join(" ");
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const g = grams.get(key) ?? { n: 0, authors: new Set<string>(), len: size };
+        g.n++;
+        g.authors.add(p.authorId);
+        grams.set(key, g);
+      }
+    }
+  }
+  return grams;
+}
+
+/** The run told as a story arc: biggest mover, turning point, the line everyone repeats, and where each camp ended up. */
+export function swarmStory(sim: Simulation): SwarmStory {
+  if (sim.round < 1) throw new ConjureError("Run at least one round first");
+  const byId = new Map(sim.personas.map((p) => [p.id, p]));
+  const humanPosts = sim.feed.filter((x) => x.authorId !== "world");
+
+  // Biggest mover: largest total applied stance change reconstructed from memory lines.
+  let mover: SwarmStory["biggestMover"] | undefined;
+  for (const p of sim.personas) {
+    const deltas = p.memory.map((m) => num(/stance ([+-]\d+\.\d+)$/.exec(m)?.[1], NaN)).filter((v) => Number.isFinite(v));
+    const moved = deltas.reduce((s, v) => s + Math.abs(v), 0);
+    if (!moved) continue;
+    if (!mover || moved > Math.abs(mover.to - mover.from)) {
+      const from = Math.round(Math.max(-1, Math.min(1, p.stance - deltas.reduce((s, v) => s + v, 0))) * 100) / 100;
+      const own = humanPosts.filter((x) => x.authorId === p.id).sort((a, b) => b.likes + 2 * b.reposts - (a.likes + 2 * a.reposts))[0];
+      mover = { agentId: p.id, name: p.name, from, to: p.stance, ...(own ? { quote: str(own.text, 140) } : {}) };
+    }
+  }
+
+  // Turning point: the round whose mean-stance move was largest.
+  let turningPoint: SwarmStory["turningPoint"];
+  for (let i = 1; i < sim.stats.length; i++) {
+    const shift = Math.round((sim.stats[i]!.meanStance - sim.stats[i - 1]!.meanStance) * 100) / 100;
+    if (!turningPoint || Math.abs(shift) > Math.abs(turningPoint.shift)) {
+      turningPoint = {
+        round: sim.stats[i]!.round,
+        shift,
+        afterNews: sim.injections.some((inj) => inj.round === sim.stats[i]!.round) || sim.feed.some((x) => x.authorId === "world" && x.round === sim.stats[i]!.round),
+      };
+    }
+  }
+
+  // The consensus line: the most repeated multi-word phrase across distinct authors.
+  const best = [...ngrams(humanPosts).entries()]
+    .filter(([, g]) => g.n >= 2 && g.authors.size >= 2)
+    .sort((a, b) => b[1].n * b[1].len - a[1].n * a[1].len)[0];
+  const top = humanPosts.slice().sort((a, b) => b.likes + 2 * b.reposts - (a.likes + 2 * a.reposts))[0];
+
+  const model = forecastModel(sim);
+  const bars = (share: number) => "█".repeat(Math.round(share * 10));
+  const light = (share: number) => "░".repeat(Math.max(0, 10 - Math.round(share * 10)));
+  const tableau = `for ${bars(model.probability.ensemble)}${light(model.probability.ensemble)} · against ${bars(1 - model.probability.ensemble)}${light(1 - model.probability.ensemble)}`;
+  const headline = `${Math.round(model.probability.ensemble * 100)}% ensemble, ${model.dynamics.polarization}, ${model.dynamics.trajectory.trend}`;
+  const lines = [headline];
+  if (mover) lines.push(`${mover.name} moved most: ${mover.from.toFixed(2)} → ${mover.to.toFixed(2)}${mover.quote ? ` — "${mover.quote}"` : ""}.`);
+  if (turningPoint && Math.abs(turningPoint.shift) >= 0.02) lines.push(`Round ${turningPoint.round} turned sentiment ${turningPoint.shift > 0 ? "up" : "down"}${turningPoint.afterNews ? " right after news landed" : ""} (${turningPoint.shift > 0 ? "+" : ""}${turningPoint.shift}).`);
+  if (best) lines.push(`Everyone keeps saying: "${best[0]}".`);
+  if (top) lines.push(`Loudest post: "${str(top.text, 120)}" — ${byId.get(top.authorId)?.name ?? "NEWS"}.`);
+  const pol = model.dynamics.polarization;
+  lines.push(pol === "consensus" ? "No echo chambers worth naming." : echoChambers(sim).chambers.length ? "Opinion lives in separate rooms." : "Camps exist but still talk.");
+  return { headline, ...(mover ? { biggestMover: mover } : {}), ...(turningPoint ? { turningPoint } : {}), ...(best ? { consensusLine: best[0] } : {}), ...(top ? { topPost: { id: top.id, text: str(top.text, 160), author: byId.get(top.authorId)?.name ?? "NEWS", likes: top.likes } } : {}), tableau, lines };
+}
+
+const CARD_W = 720;
+const CARD_H = 220;
+
+/** Escape a string for XML text/attribute contexts. */
+function esc(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/** A self-contained SVG summary card: trajectory sparkline, ensemble band, final split bar. No dependencies, deterministic bytes. */
+export function renderForecastCard(sim: Simulation): string {
+  const model = forecastModel(sim);
+  const question = str(sim.question, 64) || "forecast";
+  const parts: string[] = [];
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_W}" height="${CARD_H}" viewBox="0 0 ${CARD_W} ${CARD_H}" role="img" aria-label="Conjure forecast card">`);
+  parts.push(`<rect width="${CARD_W}" height="${CARD_H}" rx="12" fill="#0d1117"/>`);
+  parts.push(`<text x="32" y="40" font-family="-apple-system,Segoe UI,sans-serif" font-size="17" font-weight="600" fill="#e6edf3">${esc(question)}</text>`);
+  parts.push(`<text x="32" y="62" font-family="-apple-system,Segoe UI,sans-serif" font-size="12" fill="#8b949e">${esc(`${sim.personas.length} agents · round ${sim.round}/${sim.rounds} · conjure-model-v2`)}</text>`);
+
+  // Trajectory sparkline, left panel.
+  const series = model.dynamics.trajectory.series;
+  if (series.length >= 2) {
+    const x0 = 44;
+    const x1 = 400;
+    const y = (v: number) => Math.round(168 - ((clamp(v, -1, 1) + 1) / 2) * 108);
+    const pts = series.map((v, i) => `${Math.round(x0 + ((x1 - x0) * i) / (series.length - 1))},${y(v)}`).join(" ");
+    parts.push(`<polyline points="${pts}" fill="none" stroke="#58a6ff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`);
+    series.forEach((v, i) => parts.push(`<circle cx="${Math.round(x0 + ((x1 - x0) * i) / (series.length - 1))}" cy="${y(v)}" r="3" fill="#58a6ff"/>`));
+    parts.push(`<text x="44" y="150" font-size="10" fill="#8b949e" font-family="monospace">mean stance −1…+1</text>`);
+  } else {
+    parts.push(`<text x="44" y="120" font-size="13" fill="#8b949e" font-family="-apple-system,Segoe UI,sans-serif">not enough rounds for a trajectory</text>`);
+  }
+
+  // Ensemble block, right panel.
+  const pct = Math.round(model.probability.ensemble * 100);
+  parts.push(`<text x="560" y="104" text-anchor="middle" font-family="-apple-system,Segoe UI,sans-serif" font-size="42" font-weight="700" fill="#3fb950">${pct}%</text>`);
+  parts.push(`<text x="560" y="126" text-anchor="middle" font-family="-apple-system,Segoe UI,sans-serif" font-size="12" fill="#8b949e">${esc(`band ${Math.round(model.probability.band.p10 * 100)}–${Math.round(model.probability.band.p90 * 100)}% · ${model.dynamics.polarization}`)}</text>`);
+
+  // Split bar along the bottom.
+  const bw = CARD_W - 88;
+  let bx = 44;
+  const seg = (share: number, color: string) => {
+    const w = Math.round(bw * share);
+    if (w > 0) parts.push(`<rect x="${bx}" y="184" width="${w}" height="14" rx="3" fill="${color}"/>`);
+    bx += w;
+  };
+  seg(model.probability.ensemble, "#3fb950");
+  seg(Math.max(0, 1 - model.probability.ensemble), "#30363d");
+  parts.push(`<text x="32" y="214" font-size="11" fill="#8b949e" font-family="-apple-system,Segoe UI,sans-serif">${esc('A simulation is evidence, not proof.')}</text>`);
+  parts.push("</svg>");
+  return parts.join("");
+}
 
 export async function interview(complete: Complete, sim: Simulation, agentId: string, question: string, history: { q: string; a: string }[] = []): Promise<string> {
   const p = sim.personas.find((x) => x.id === agentId);
