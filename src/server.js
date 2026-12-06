@@ -57,7 +57,7 @@ let current = null; // { controller } while a run is in progress
 function confined(root, rel) {
   const target = path.resolve(root, rel);
   const r = path.relative(root, target);
-  return r && !r.startsWith("..") && !path.isAbsolute(r) ? target : null;
+  return r && r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r) ? target : null;
 }
 
 async function serveFile(res, file) {
@@ -581,11 +581,11 @@ const preview = http.createServer(async (req, res) => {
   res.setHeader("x-content-type-options", "nosniff");
   res.setHeader("referrer-policy", "no-referrer");
   // Run records stay private: only the deliverable's own files are served.
-  const parts = rel.split("/");
-  if (parts.length === 2 && (parts[1] === "transcript.jsonl" || parts[1] === "conjure.json")) return res.writeHead(404).end("not found");
-  if (path.basename(rel) === "transcript.jsonl") return res.writeHead(404).end("not found");
   const file = confined(OUT, rel);
   if (!file) return res.writeHead(400).end("bad path");
+  // Judge the resolved path, not the raw URL: "dir//conjure.json" and case variants reach the same file.
+  const segs = path.relative(OUT, file).split(path.sep).map((x) => x.toLowerCase());
+  if (segs.at(-1) === "transcript.jsonl" || (segs.length === 2 && segs[1] === "conjure.json")) return res.writeHead(404).end("not found");
   return serveFile(res, file);
 });
 

@@ -176,6 +176,11 @@ describe("server with sign-in (CONJURE_ACCESS_TOKEN set)", () => {
     assert.equal((await fetch(`${s.preview}/${done.dir}/index.html`)).status, 200);
     assert.equal((await fetch(`${s.preview}/${done.dir}/conjure.json`)).status, 404);
     assert.equal((await fetch(`${s.preview}/${done.dir}/transcript.jsonl`)).status, 404);
+    // Odd spellings of the same private files must not slip past the check.
+    assert.equal((await fetch(`${s.preview}/${done.dir}//conjure.json`)).status, 404);
+    assert.equal((await fetch(`${s.preview}/${done.dir}/Conjure.JSON`)).status, 404);
+    assert.equal((await fetch(`${s.preview}/${done.dir}/%2e/conjure.json`)).status, 404);
+    assert.equal((await fetch(`${s.preview}/${done.dir}/sub//transcript.jsonl`)).status, 404);
     assert.equal((await fetch(`${s.preview}/..%2F..%2Fpackage.json`)).status, 400);
     const zip = await fetch(`${s.base}/api/download?dir=${done.dir}`, { headers: { cookie } });
     assert.equal(zip.status, 200);
