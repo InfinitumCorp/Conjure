@@ -1,4 +1,4 @@
-// Synced from infinitum-nexus packages/conjure/src/conjure.ts @ 330d5a0. Do not edit here; edit Nexus and re-run scripts/sync-nexus.mjs.
+// Synced from infinitum-nexus packages/conjure/src/conjure.ts @ f9ee9f7c. Do not edit here; edit Nexus and re-run scripts/sync-nexus.mjs.
 /**
  * Conjure™: the swarm prediction feature built into Infinitum products.
  *
@@ -17,6 +17,7 @@
  * Built for serverless hosts: the simulation is a plain JSON object and advances one round
  * per call, so each request stays short and progress can be shown live.
  */
+import { sharedRouter, type AiRouter, type Tier } from "./ai.ts";
 import { runLlmAgent, type LlmConfig, type LlmTool } from "./llm.ts";
 
 /* ---------------- Types ---------------- */
@@ -92,6 +93,8 @@ export interface Simulation {
   stats: RoundStats[];
   status: "ready" | "running" | "done";
   report?: Report;
+  /** Modeling layer read-out, attached when a report is written (no extra AI calls). */
+  model?: ForecastModel;
   calls: number;
   maxCalls: number;
   forkedFrom?: { id: string; round: number };
@@ -108,6 +111,90 @@ export interface Report {
   assumptions: string[];
   confidence: "low" | "medium" | "high";
   steps: { tool: string; input: Record<string, unknown> }[];
+  /** Modeling layer (conjure-model-v2): computed from the simulation itself, no extra AI calls. */
+  model?: ForecastModel;
+}
+
+/* ---------------- Modeling layer (types) ---------------- */
+
+/**
+ * conjure-model-v2: statistical read-outs computed from a finished (or running) simulation,
+ * alongside the report agent's judgement. Inspired by opinion-dynamics and persona-sampling
+ * research (e.g. MiroFish, OASIS); implemented here from scratch, with no third-party code.
+ * Everything is deterministic: the same simulation always yields the same numbers.
+ */
+export const MODEL_ID = "conjure-model-v2";
+
+/** Uncertainty band around the ensemble probability, from resampling the agents. */
+export interface ProbabilityBand {
+  p10: number;
+  p50: number;
+  p90: number;
+}
+
+export interface Ensemble {
+  /** Influence-weighted mean stance mapped to 0..1 ("yes" odds of the whole swarm). */
+  ensemble: number;
+  /** Stance median mapped to 0..1: robust to one loud outlier. */
+  median: number;
+  /** Weighted also by how much engagement each agent drew (posts' likes, reposts, replies). */
+  engagementWeighted: number;
+  /** Resample-based 10/50/90 percentiles, showing how fragile the aggregate is to single voices. */
+  band: ProbabilityBand;
+}
+
+export interface Trajectory {
+  /** Mean stance at every round so far (same numbers as stats[].meanStance). */
+  series: number[];
+  /** Weighted average stance change per round; negative means the swarm moves toward "against". */
+  driftPerRound: number;
+  /** "rising" | "falling" | "flat" for the swarm's mean stance over time. */
+  trend: "rising" | "falling" | "flat";
+  /** Where damped extrapolation puts the swarm if the drift continues for a few more rounds. */
+  projectedEnsemble: number;
+}
+
+export type PolarizationClass = "consensus" | "divided" | "polarized";
+
+export interface Dynamics {
+  trajectory: Trajectory;
+  /** Population standard deviation of agent stances (0..~1). */
+  dispersion: number;
+  /** consensus / divided / polarized classification from dispersion and the two camps' sizes. */
+  polarization: PolarizationClass;
+}
+
+export interface OpinionLeader {
+  agentId: string;
+  name: string;
+  /** Engagement their posts drew: likes + 2×reposts + 3×direct replies, capped per post. */
+  score: number;
+  /** Which pole they pull toward, from their final stance. */
+  direction: "for" | "against" | "undecided";
+}
+
+export interface EntityMomentum {
+  name: string;
+  mentions: number;
+  /** Trend of mentions: second half of the run vs first half. */
+  trend: "rising" | "falling" | "steady";
+  /** Mean stance of the (non-news) authors who mentioned them; omitted when only news did. */
+  tone?: number;
+}
+
+export interface ForecastModel {
+  model: string;
+  probability: Ensemble;
+  dynamics: Dynamics;
+  leaders: OpinionLeader[];
+  voices: {
+    /** Share of agents that posted at least once. A low share warns against vocal-minority bias. */
+    heardShare: number;
+    quietAgents: number;
+  };
+  entities: EntityMomentum[];
+  confidenceGrade: "low" | "medium" | "high";
+  notes: string[];
 }
 
 /** One text completion. Injected so hosts choose the model and tests can script responses. */
@@ -394,6 +481,8 @@ function reportTools(sim: Simulation): LlmTool[] {
       run: () => [...sim.personas].sort((a, b) => b.influence - a.influence).map(({ memory: _m, ...p }) => p) },
     { name: "agent_memory", description: "One agent's profile and what they did and thought each round.", input_schema: { type: "object", properties: { agentId: { type: "string" } }, required: ["agentId"] }, effect: "read",
       run: (i) => { const p = byId.get(str(i.agentId, 20)); if (!p) throw new Error("No such agent"); return p; } },
+    { name: "model_summary", description: "The swarm's own aggregate: ensemble yes-probability with a resampling band, round-by-round trajectory, polarization, loudest voices.", input_schema: { type: "object", properties: {} }, effect: "read",
+      run: () => forecastModel(sim) },
   ];
 }
 
@@ -402,7 +491,7 @@ export async function writeReport(llm: LlmConfig, sim: Simulation): Promise<Repo
   const result = await runLlmAgent({ ...llm, maxSteps: Math.min(llm.maxSteps ?? 8, Math.max(2, sim.maxCalls - sim.calls)) }, {
     system: `You are Conjure's report analyst. Investigate the simulation with your tools before concluding: look at the stance trend, the most influential agents and the posts that moved opinion. ${UNTRUSTED}
 Be calibrated: a simulation of ${sim.personas.length} agents is evidence, not proof. Then reply with JSON only:
-{"outcome": "the most likely outcome, one sentence", "probability": 0..1 (your estimate that '${sim.poles.for}' happens), "forecast": "a short report in plain prose, 150-300 words", "drivers": ["..."], "signals": ["real-world signals to watch"], "assumptions": ["..."], "confidence": "low|medium|high"}`,
+{"outcome": "the most likely outcome, one sentence", "probability": 0..1 (your estimate that '${sim.poles.for}' happens), "forecast": "a short report in plain prose, 150-300 words", "drivers": ["..."], "signals": ["real-world signals to watch"], "assumptions": ["..."], "confidence": "low|medium|high", "uses_model": true only if you checked model_summary and your probability agrees with the swarm's own aggregate}`,
     tools: reportTools(sim),
   }, `Forecast question: ${sim.question}`);
   sim.calls += result.usage.calls;
@@ -418,8 +507,217 @@ Be calibrated: a simulation of ${sim.personas.length} agents is evidence, not pr
     confidence: ["low", "medium", "high"].includes(r.confidence) ? r.confidence : "low",
     steps: result.steps.map((s) => ({ tool: s.tool, input: s.input })),
   };
+  // The modeling layer runs beside the analyst as pure computation over the same transcript:
+  // it costs no AI calls, so its numbers are always there, even for a thin analyst reply.
+  const model = forecastModel(sim, { reportProbability: report.probability });
+  if (r.uses_model !== true && model.confidenceGrade === "low") {
+    model.notes.push("The analyst concluded without checking the swarm's own aggregate (model_summary).");
+  }
+  report.model = model;
+  sim.model = model;
   sim.report = report;
   return report;
+}
+
+/* ---------------- 3b. Modeling layer (conjure-model-v2) ---------------- */
+
+const stanceToProb = (s: number) => clamp((s + 1) / 2, 0, 1);
+const r4 = (x: number) => Math.round(x * 10000) / 10000;
+
+function percentile(sorted: number[], q: number): number {
+  if (!sorted.length) return NaN;
+  const pos = clamp(q, 0, 1) * (sorted.length - 1);
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (pos - lo);
+}
+
+/** Engagement an agent's posts drew, capped per post so one viral post can't dominate. */
+function engagementOf(sim: Simulation): Map<string, number> {
+  const scores = new Map<string, number>();
+  for (const p of sim.personas) scores.set(p.id, 0);
+  const repliesTo = new Map<string, number>();
+  for (const x of sim.feed) if (x.replyTo) repliesTo.set(x.replyTo, (repliesTo.get(x.replyTo) ?? 0) + 1);
+  for (const x of sim.feed) {
+    const cur = scores.get(x.authorId);
+    if (cur === undefined || x.authorId === "world") continue;
+    scores.set(x.authorId, cur + Math.min(x.likes + 2 * x.reposts, 40) + 3 * (repliesTo.get(x.id) ?? 0));
+  }
+  return scores;
+}
+
+/** The swarm's aggregated "yes" probability under three weightings, plus its resampling band. */
+export function ensembleProbability(sim: Simulation, opts: { samples?: number } = {}): Ensemble {
+  const n = sim.personas.length;
+  if (!n) throw new ConjureError("No agents in this simulation");
+  const eng = engagementOf(sim);
+  let wsum = 0;
+  let esum = 0;
+  let weng = 0;
+  let eesum = 0;
+  for (const p of sim.personas) {
+    const pr = stanceToProb(p.stance);
+    wsum += p.influence;
+    esum += p.influence * pr;
+    const e = 1 + eng.get(p.id)!;
+    weng += e;
+    eesum += e * pr;
+  }
+  const stances = sim.personas.map((p) => stanceToProb(p.stance)).sort((a, b) => a - b);
+  // Seeded bootstrap: resample the agents with replacement; how much the aggregate moves across
+  // resamples is how fragile it is to who happened to be in the room.
+  const samples = clamp(Math.round(opts.samples ?? 400), 50, 2000);
+  const draws: number[] = [];
+  for (let k = 0; k < samples; k++) {
+    let s = 0;
+    for (let i = 0; i < n; i++) s += stanceToProb(sim.personas[Math.floor(rand(`band:${sim.id}:${k}:${i}`) * n)!].stance);
+    draws.push(s / n);
+  }
+  draws.sort((a, b) => a - b);
+  return {
+    ensemble: r4(esum / wsum),
+    median: r4(percentile(stances, 0.5)),
+    engagementWeighted: r4(eesum / weng),
+    band: { p10: r4(percentile(draws, 0.1)), p50: r4(percentile(draws, 0.5)), p90: r4(percentile(draws, 0.9)) },
+  };
+}
+
+export function trajectory(sim: Simulation): Trajectory {
+  const series = sim.stats.filter((s) => s.round >= 1).map((s) => s.meanStance);
+  if (!series.length) {
+    const mean = sim.personas.reduce((s, p) => s + p.stance, 0) / Math.max(1, sim.personas.length);
+    return { series: [], driftPerRound: 0, trend: "flat", projectedEnsemble: r4(mean) };
+  }
+  const deltas: number[] = [];
+  for (let i = 1; i < series.length; i++) deltas.push(series[i]! - series[i - 1]!);
+  // Later rounds matter more (0.5 on the newest delta), and projection is damped 0.8/round,
+  // running forward for as many rounds as have already run (capped at six).
+  const drift = deltas.length
+    ? deltas.slice(-3).reduce((acc, d, i, a) => acc + d * (i === a.length - 1 ? 0.5 : i === a.length - 2 ? 0.3 : 0.2), 0)
+    : 0;
+  const steps = Math.min(6, Math.max(1, series.length));
+  let proj = series.at(-1)!;
+  for (let k = 0; k < steps; k++) proj += drift * 0.8 ** k;
+  return {
+    series,
+    driftPerRound: r4(drift),
+    trend: Math.abs(drift) < 0.02 ? "flat" : drift > 0 ? "rising" : "falling",
+    projectedEnsemble: r4(clamp(proj, -1, 1)),
+  };
+}
+
+export function polarization(sim: Simulation): { dispersion: number; classification: PolarizationClass } {
+  const xs = sim.personas.map((p) => p.stance);
+  const mean = xs.reduce((s, v) => s + v, 0) / Math.max(1, xs.length);
+  const dispersion = Math.sqrt(xs.reduce((s, v) => s + (v - mean) ** 2, 0) / Math.max(1, xs.length));
+  const against = xs.filter((v) => v <= -0.35);
+  const pro = xs.filter((v) => v >= 0.35);
+  const campsMeanGap = pro.length && against.length
+    ? pro.reduce((s, v) => s + v, 0) / pro.length - against.reduce((s, v) => s + v, 0) / against.length
+    : 0;
+  const polarized = pro.length >= xs.length * 0.25 && against.length >= xs.length * 0.25 && campsMeanGap > 0.8;
+  return { dispersion: r4(dispersion), classification: polarized ? "polarized" : dispersion < 0.22 ? "consensus" : "divided" };
+}
+
+export function opinionLeaders(sim: Simulation, limit = 5): OpinionLeader[] {
+  const scores = new Map<string, number>();
+  for (const p of sim.personas) scores.set(p.id, 0);
+  const repliesTo = new Map<string, number>();
+  for (const x of sim.feed) if (x.replyTo) repliesTo.set(x.replyTo, (repliesTo.get(x.replyTo) ?? 0) + 1);
+  for (const x of sim.feed) {
+    const cur = scores.get(x.authorId);
+    if (cur === undefined || x.authorId === "world") continue;
+    scores.set(x.authorId, cur + Math.min(x.likes + 2 * x.reposts, 40) + 3 * (repliesTo.get(x.id) ?? 0));
+  }
+  return [...scores.entries()]
+    .filter(([, raw]) => raw > 0)
+    .map(([agentId, raw]) => {
+      const p = sim.personas.find((x) => x.id === agentId)!;
+      return {
+        agentId,
+        name: p.name,
+        score: r4(raw / Math.max(1, p.influence)) * p.influence,
+        direction: p.stance > 0.2 ? "for" : p.stance < -0.2 ? "against" : "undecided",
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, clamp(Math.round(limit), 1, 10)) as OpinionLeader[];
+}
+
+export function entityMomentum(sim: Simulation): EntityMomentum[] {
+  if (!sim.entities.length) return [];
+  // Names and post text go through the same normalizer, so "Exporters' Union" still matches
+  // when the apostrophe becomes a space in a post.
+  const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 80);
+  const byEntity = sim.entities.map((e) => ({ name: e.name, key: norm(e.name), mentions: [] as { round: number; stance: number | null }[] }))
+    .filter((e) => e.key.length >= 3);
+  const personaById = new Map(sim.personas.map((p) => [p.id, p]));
+  for (const x of sim.feed) {
+    const text = norm(x.text.replace(/[^\p{L}\p{N}]+/gu, " "));
+    const stance = x.authorId === "world" ? null : personaById.get(x.authorId)?.stance ?? null;
+    for (const e of byEntity) if (text.includes(e.key)) e.mentions.push({ round: x.round, stance });
+  }
+  return byEntity
+    .sort((a, b) => b.mentions.length - a.mentions.length)
+    .slice(0, 6)
+    .filter((e) => e.mentions.length >= 2)
+    .map((e) => {
+      const mid = Math.max(1, Math.floor(sim.rounds / 2));
+      const first = e.mentions.filter((m) => m.round <= mid).length;
+      const second = e.mentions.filter((m) => m.round > mid).length;
+      const tones = e.mentions.map((m) => m.stance).filter((s): s is number => s !== null);
+      return {
+        name: e.name,
+        mentions: e.mentions.length,
+        trend: second > first * 1.34 + 1 ? "rising" : first > second * 1.34 + 1 ? "falling" : "steady",
+        ...(tones.length ? { tone: r4(tones.reduce((s, v) => s + v, 0) / tones.length) } : {}),
+      };
+    }) as EntityMomentum[];
+}
+
+/**
+ * The full modeling view of a simulation: aggregation, dynamics, leaders and an honesty grade.
+ * `reportProbability` (the report agent's stated probability) is checked against the swarm's own
+ * ensemble so the two never silently disagree.
+ */
+export function forecastModel(sim: Simulation, opts: { reportProbability?: number } = {}): ForecastModel {
+  const prob = ensembleProbability(sim);
+  const traj = trajectory(sim);
+  const pol = polarization(sim);
+  const width = prob.band.p90 - prob.band.p10;
+  const projProb = stanceToProb(traj.projectedEnsemble);
+  const driftGap = Math.abs(projProb - prob.ensemble);
+  const heard = sim.personas.filter((p) => sim.feed.some((x) => x.authorId === p.id)).length;
+  const heardShare = r4(heard / Math.max(1, sim.personas.length));
+  const grade: ForecastModel["confidenceGrade"] =
+    sim.round < 2 || width > 0.32 || (pol.classification === "polarized" && driftGap > 0.2)
+      ? "low"
+      : width < 0.18 && pol.dispersion < 0.45 && driftGap < 0.12 && pol.classification === "consensus"
+        ? "high"
+        : "medium";
+  const notes: string[] = [
+    pol.classification === "consensus"
+      ? `The swarm broadly agrees (dispersion ${pol.dispersion.toFixed(2)}).`
+      : pol.classification === "divided"
+        ? `Opinion is split without hard camps (dispersion ${pol.dispersion.toFixed(2)}).`
+        : `Two opposing camps have formed and rarely converge (dispersion ${pol.dispersion.toFixed(2)}).`,
+    `Uncertainty band ${Math.round(prob.band.p10 * 100)}–${Math.round(prob.band.p90 * 100)}% comes from resampling the ${sim.personas.length} agents; a different crowd could land anywhere in it.`,
+  ];
+  if (traj.trend !== "flat") notes.push(`Mean stance is ${traj.trend} (${traj.driftPerRound >= 0 ? "+" : ""}${traj.driftPerRound}/round); extrapolating gives ${Math.round(projProb * 100)}%.`);
+  if (heardShare < 0.5) notes.push(`Only ${Math.round(heardShare * 100)}% of agents ever posted; quiet agents still count in the ensemble, so a vocal minority is not driving this alone.`);
+  if (opts.reportProbability !== undefined && Math.abs(opts.reportProbability - prob.ensemble) >= 0.15) {
+    notes.push(`The analyst's probability (${Math.round(opts.reportProbability * 100)}%) sits ${(Math.abs(opts.reportProbability - prob.ensemble) * 100).toFixed(0)} points away from the swarm's own (${Math.round(prob.ensemble * 100)}%); treat that spread as real disagreement.`);
+  }
+  return {
+    model: MODEL_ID,
+    probability: prob,
+    dynamics: { trajectory: traj, dispersion: pol.dispersion, polarization: pol.classification },
+    leaders: opinionLeaders(sim),
+    voices: { heardShare, quietAgents: sim.personas.length - heard },
+    entities: entityMomentum(sim),
+    confidenceGrade: grade,
+    notes,
+  };
 }
 
 /* ---------------- 4. Interview an agent ---------------- */
@@ -439,16 +737,13 @@ export async function interview(complete: Complete, sim: Simulation, agentId: st
   )).trim();
 }
 
-/** A Complete function backed by the Claude Messages API. */
-export function claudeComplete(llm: Pick<LlmConfig, "apiKey" | "model" | "fetchImpl">): Complete {
+/** A Complete function backed by the open-model router (OmniRoute first, then open-model hosts). */
+export function routerComplete(router: AiRouter = sharedRouter(), tier?: Tier): Complete {
   return async (system, user, opts) => {
-    const res = await (llm.fetchImpl ?? fetch)("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": llm.apiKey, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: llm.model, max_tokens: opts?.maxTokens ?? 2000, system, messages: [{ role: "user", content: user }] }),
-    });
-    if (!res.ok) throw new ConjureError(`Claude API error ${res.status}`);
-    const body = (await res.json()) as { content?: { type: string; text?: string }[] };
-    return (body.content ?? []).filter((b) => b.type === "text").map((b) => b.text).join("");
+    try {
+      return await router.complete(system, user, { maxTokens: opts?.maxTokens ?? 2000, tier });
+    } catch (err) {
+      throw new ConjureError(`AI error: ${(err as Error).message}`);
+    }
   };
 }

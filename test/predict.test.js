@@ -168,6 +168,29 @@ describe("prediction service with staff sign-in", () => {
     assert.ok(events.length >= 3, `expected progress events, got ${events.length}`);
     assert.equal(events.at(-1).product, "dashboard");
   });
+
+  test("every finished forecast carries the modeling layer read-out", async () => {
+    const started = await (await fetch(`${s.base}/v1/predictions`, { method: "POST", headers: auth(OWNER), body: JSON.stringify({ question: "will the rival's launch land?", rounds: 2, agents: 4 }) })).json();
+    let v;
+    for (let i = 0; i < 200 && (v ?? {}).status !== "done"; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      v = await (await fetch(`${s.base}/v1/predictions/${started.id}`, { headers: auth(OWNER) })).json();
+    }
+    assert.equal(v.status, "done", JSON.stringify({ status: v.status, error: v.error }));
+    const m = v.model;
+    assert.ok(m, "publicView exposes the model read-out");
+    assert.equal(m.model, "conjure-model-v2");
+    const p = m.probability;
+    for (const k of ["ensemble", "median", "engagementWeighted"]) assert.ok(p[k] >= 0 && p[k] <= 1, `${k}=${p[k]}`);
+    assert.ok(p.band.p10 <= p.band.p50 && p.band.p50 <= p.band.p90);
+    assert.ok(Array.isArray(p.band) === false && typeof p.band.p90 === "number");
+    assert.ok(["low", "medium", "high"].includes(m.confidenceGrade));
+    assert.ok(Array.isArray(m.notes) && m.notes.every((n) => typeof n === "string" && n.length > 10));
+    assert.ok(Array.isArray(m.leaders) && Array.isArray(m.entities));
+    assert.equal(typeof m.voices.heardShare, "number");
+    // The report itself also carries it, so products reading `report` see the same numbers.
+    assert.equal(v.report?.model?.probability.ensemble, p.ensemble);
+  });
 });
 
 describe("drop-in @conjure routes for products", async () => {
