@@ -71,12 +71,17 @@ async function serveFile(res, file) {
 }
 
 async function readJson(req, limit = 16 * 1024) {
-  let body = "";
+  // Collect raw bytes and decode once: concatenating chunks as strings corrupts
+  // multi-byte characters that straddle a chunk boundary.
+  const chunks = [];
+  let size = 0;
   for await (const chunk of req) {
-    body += chunk;
-    if (body.length > limit) throw new Error("body too large");
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buf.length;
+    if (size > limit) throw new Error("body too large");
+    chunks.push(buf);
   }
-  return JSON.parse(body);
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
 // --- Access control (only when CONJURE_ACCESS_TOKEN is set; otherwise local and open) ---
