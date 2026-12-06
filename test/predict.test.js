@@ -196,6 +196,19 @@ describe("prediction service with staff sign-in", () => {
     // The report itself also carries it, so products reading `report` see the same numbers.
     assert.equal(v.report?.model?.probability.ensemble, p.ensemble);
     assert.equal(v.report?.story?.headline, st.headline);
+    // The tarot layer deals the run's own numbers as a five-card spread.
+    const t = v.tarot;
+    assert.ok(t && typeof t.headline === "string", JSON.stringify(v.tarot ?? null));
+    assert.deepEqual(t.cards.map((c) => c.position), ["situation", "crossing", "voice", "undertow", "horizon"]);
+    const majors = t.cards.filter((c) => c.arcana === "major").map((c) => c.name);
+    assert.equal(new Set(majors).size === majors.length, true, `no duplicate majors: ${majors.join(", ")}`);
+    for (const card of t.cards) {
+      assert.equal(typeof card.upright, "boolean");
+      if (card.arcana === "major") assert.match(card.evidence ?? "", /ensemble|band|projection/);
+      else assert.ok((card.evidence ?? "").length > 5);
+    }
+    assert.match(t.line, /Conjure™ Tarot/);
+    assert.equal(v.report?.tarot?.headline, t.headline);
   });
 });
 

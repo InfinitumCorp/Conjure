@@ -1,4 +1,4 @@
-// Synced from infinitum-nexus packages/conjure/src/conjure.ts @ 88bedf8a. Do not edit here; edit Nexus and re-run scripts/sync-nexus.mjs.
+// Synced from infinitum-nexus packages/conjure/src/conjure.ts @ d6e86a6b. Do not edit here; edit Nexus and re-run scripts/sync-nexus.mjs.
 /**
  * Conjure™: the swarm prediction feature built into Infinitum products.
  *
@@ -97,6 +97,8 @@ export interface Simulation {
   model?: ForecastModel;
   /** Story-layer digest of the run's arc, attached with the model. */
   story?: SwarmStory;
+  /** Tarot reading of the run's dynamics, attached with the model and story. */
+  tarot?: TarotReading;
   calls: number;
   maxCalls: number;
   forkedFrom?: { id: string; round: number };
@@ -117,6 +119,8 @@ export interface Report {
   model?: ForecastModel;
   /** Story layer (conjure-story-v1): narrative digest attached beside the model. */
   story?: SwarmStory;
+  /** Tarot layer (conjure-tarot-v1): the swarm's data dealt as archetypes. */
+  tarot?: TarotReading;
 }
 
 /* ---------------- Modeling layer (types) ---------------- */
@@ -491,6 +495,8 @@ function reportTools(sim: Simulation): LlmTool[] {
       run: () => echoChambers(sim) },
     { name: "story", description: "The run as an arc: biggest mover with their most-liked quote, turning point relative to news, the phrase everyone repeats, top post.", input_schema: { type: "object", properties: {} }, effect: "read",
       run: () => swarmStory(sim) },
+    { name: "draw_tarot", description: "A five-card reading of this simulation's own numbers - situation, crossing, a leading voice, undertow, horizon. Every card cites its evidence; the deck is earned by the run's dynamics, not shuffled.", input_schema: { type: "object", properties: {} }, effect: "read",
+      run: () => drawTarot(sim) },
   ];
 }
 
@@ -526,6 +532,9 @@ Be calibrated: a simulation of ${sim.personas.length} agents is evidence, not pr
   const story = swarmStory(sim);
   report.story = story;
   sim.story = story;
+  const tarot = drawTarot(sim);
+  report.tarot = tarot;
+  sim.tarot = tarot;
   sim.report = report;
   return report;
 }
@@ -1036,6 +1045,287 @@ export function renderForecastCard(sim: Simulation): string {
   parts.push(`<text x="32" y="214" font-size="11" fill="#8b949e" font-family="-apple-system,Segoe UI,sans-serif">${esc('A simulation is evidence, not proof.')}</text>`);
   parts.push("</svg>");
   return parts.join("");
+}
+
+/* ---------------- 3d. Tarot layer (conjure-tarot-v1) ---------------- */
+
+/**
+ * conjure-tarot-v1: a Tarot-style reading of a simulation where nothing is left to chance.
+ * Major cards are earned from the run's own dynamics (drift deals The Chariot, hard camps
+ * deal The Tower, cross-camp bridges deal The Lovers...), orientations follow real signs
+ * (reversed means against the outcome pole), personas become court cards whose motto is
+ * their own most-liked post, and every card cites its evidence. Same simulation in, same
+ * reading out; no AI calls anywhere.
+ * Archetype names are centuries-old public domain; every interpretation here is our own,
+ * written for forecasting: an archetypal lens over the ensemble numbers, never extra evidence.
+ */
+export const TAROT_ID = "conjure-tarot-v1";
+
+export interface TarotCard {
+  /** Slot in the spread: situation | crossing | voice | undertow | horizon. */
+  position: string;
+  arcana: "major" | "persona" | "theme";
+  name: string;
+  epithet?: string;
+  upright: boolean;
+  keywords: string[];
+  meaning: string;
+  /** Where in this simulation the card came from: exact numbers or a quote. */
+  evidence?: string;
+}
+
+export interface TarotReading {
+  id: typeof TAROT_ID;
+  headline: string;
+  /** One line tying the spread to the forecast, for threads and previews. */
+  line: string;
+  cards: TarotCard[];
+  disclaimer: string;
+}
+
+/** What every major-card detector reads from the run. */
+interface TarotFeatures {
+  prob: Ensemble;
+  width: number;
+  projGap: number;
+  drift: number;
+  trend: Trajectory["trend"];
+  dispersion: number;
+  polarization: PolarizationClass;
+  heardShare: number;
+  bridgeShare: number;
+  reversal: boolean;
+  flipper: boolean;
+  topLeaderShare: number;
+  newsRounds: number;
+  rounds: number;
+}
+
+export const TAROT_DISCLAIMER =
+  "Tarot here is your own data in costume: the same numbers the ensemble shows, dealt as archetypes. Not mysticism, not extra evidence.";
+
+function tarotFeatures(sim: Simulation): TarotFeatures {
+  const m = forecastModel(sim);
+  const ec = echoChambers(sim);
+  const traj = m.dynamics.trajectory;
+  const deltas = traj.series.map((v, i, a) => (i === 0 ? 0 : v - a[i - 1]!));
+  const totalLeaderScore = m.leaders.reduce((s, l) => s + l.score, 0);
+  const mover = swarmStory(sim).biggestMover;
+  return {
+    prob: m.probability,
+    width: Math.round((m.probability.band.p90 - m.probability.band.p10) * 10000) / 10000,
+    projGap: stanceToProb(traj.projectedEnsemble) - m.probability.ensemble,
+    drift: Math.abs(traj.driftPerRound),
+    trend: traj.trend,
+    dispersion: m.dynamics.dispersion,
+    polarization: m.dynamics.polarization,
+    heardShare: m.voices.heardShare,
+    bridgeShare: ec.interactions.crossShare,
+    reversal: deltas.some((d, i) => i > 0 && d !== 0 && deltas[i - 1]! !== 0 && Math.sign(d) !== Math.sign(deltas[i - 1]!)),
+    flipper: Boolean(mover && campOf(mover.from) !== campOf(mover.to)),
+    topLeaderShare: totalLeaderScore > 0 ? (m.leaders[0]?.score ?? 0) / totalLeaderScore : 0,
+    newsRounds: new Set(sim.feed.filter((x) => x.authorId === "world").map((x) => x.round)).size,
+    rounds: sim.round,
+  };
+}
+
+interface Arcanum {
+  name: string;
+  uprightKeywords: string[];
+  reversedKeywords: string[];
+  upright: string;
+  reversed: string;
+  /** Score ≥ 0; ties break deterministically on the simulation id. */
+  score(f: TarotFeatures): number;
+  /** Orientation follows the sign of what the card measures, never a coin toss. */
+  uprightWhen(f: TarotFeatures): boolean;
+}
+
+const ARCANA: readonly Arcanum[] = [
+  { name: "The Chariot", uprightKeywords: ["momentum", "driving force"], reversedKeywords: ["stall", "lost direction"],
+    upright: "Opinion is moving with purpose toward the yes pole.",
+    reversed: "Movement there is, but aimed at the no pole.",
+    score: (f) => Math.min(1, f.drift / 0.08), uprightWhen: (f) => f.projGap >= 0 },
+  { name: "Strength", uprightKeywords: ["steady hand", "calm majority"], reversedKeywords: ["fraying patience"],
+    upright: "No drift, no chaos: a settled view holds the field.",
+    reversed: "Settled, perhaps, but settling the wrong way.",
+    score: (f) => (f.polarization === "consensus" ? 0.5 + Math.min(0.3, f.rounds / 20) : 0), uprightWhen: (f) => f.projGap >= -0.02 },
+  { name: "The Tower", uprightKeywords: ["rupture", "a split that breaks"], reversedKeywords: ["cracks papered over"],
+    upright: "Hard camps have formed; expect sudden turns, not slides.",
+    reversed: "Camps exist under the surface and have not yet hardened.",
+    score: (f) => (f.polarization === "polarized" ? 0.85 : f.dispersion > 0.55 ? 0.4 : 0), uprightWhen: () => true },
+  { name: "The Moon", uprightKeywords: ["fog", "wide uncertainty"], reversedKeywords: ["mist lifting"],
+    upright: "A different crowd could land almost anywhere in the band.",
+    reversed: "Resampling still moves the answer, but less wildly.",
+    score: (f) => Math.min(1, f.width / 0.3), uprightWhen: (f) => f.width > 0.24 },
+  { name: "The Star", uprightKeywords: ["clear signal", "the room speaks"], reversedKeywords: ["a faint star"],
+    upright: "Tight band, most agents speaking: unusually clean evidence.",
+    reversed: "Clarity rests on few voices; treat it gently.",
+    score: (f) => Math.min(1, (f.width < 0.2 ? 0.5 : 0) + f.heardShare * 0.4), uprightWhen: (f) => f.heardShare > 0.5 },
+  { name: "The Hermit", uprightKeywords: ["few voices", "vocal minority"], reversedKeywords: ["the quiet returning"],
+    upright: "A minority is loud while most stay silent; read them carefully.",
+    reversed: "Quiet agents are coming into the conversation.",
+    score: (f) => Math.min(1, Math.max(0, 0.6 - f.heardShare)), uprightWhen: (f) => f.heardShare < 0.35 },
+  { name: "The Lovers", uprightKeywords: ["real dialogue", "bridges"], reversedKeywords: ["two rooms talking past each other"],
+    upright: "Agents talk across camps as much as within them.",
+    reversed: "Camp lines hold; people mostly hear their own side.",
+    score: (f) => Math.abs(0.45 - f.bridgeShare) * 2, uprightWhen: (f) => f.bridgeShare >= 0.45 },
+  { name: "Wheel of Fortune", uprightKeywords: ["reversal", "the tide turned"], reversedKeywords: ["the wheel sticks"],
+    upright: "Mean stance swung one way, then back mid-run.",
+    reversed: "One-directional so far; momentum owns the wheel.",
+    score: (f) => (f.reversal ? 0.8 : 0.05), uprightWhen: (f) => f.trend !== "falling" },
+  { name: "Death", uprightKeywords: ["changed mind", "a convert"], reversedKeywords: ["no converts"],
+    upright: "Someone crossed the divide outright: positions can truly flip.",
+    reversed: "Nobody switched sides; conviction runs deep.",
+    score: (f) => (f.flipper ? 0.75 : 0.1), uprightWhen: (f) => f.flipper },
+  { name: "The Devil", uprightKeywords: ["one loud voice", "concentration"], reversedKeywords: ["the crowd takes back the floor"],
+    upright: "Engagement pools around a single agent.",
+    reversed: "Attention spreads across many voices.",
+    score: (f) => f.topLeaderShare, uprightWhen: (f) => f.topLeaderShare <= 0.45 },
+  { name: "Temperance", uprightKeywords: ["balance", "no hard edge"], reversedKeywords: ["impatient extremes"],
+    upright: "Mild dispersion, mild drift: nobody is extreme yet.",
+    reversed: "Extremes grow at the edges even while the middle holds.",
+    score: (f) => (f.dispersion >= 0.25 && f.dispersion < 0.45 ? 0.45 : 0), uprightWhen: (f) => f.projGap >= 0 },
+];
+
+/** Deal the spread. Majors earn seats by detector score; persona/theme cards take the rest. */
+export function drawTarot(sim: Simulation): TarotReading {
+  if (!sim.personas.length || sim.round < 1) throw new ConjureError("Deal Tarot after at least one round");
+  const f = tarotFeatures(sim);
+  const projProb = stanceToProb(trajectory(sim).projectedEnsemble);
+  const scored = [...ARCANA]
+    .map((a) => ({ a, s: a.score(f) }))
+    .sort((x, y) => y.s - x.s || x.a.name.localeCompare(y.a.name));
+  const used = new Set<string>();
+  const majorCard = (position: string): TarotCard => {
+    const e = scored.find((c) => !used.has(c.a.name)) ?? scored[0]!;
+    used.add(e.a.name);
+    const upright = e.a.uprightWhen(f);
+    return {
+      position,
+      arcana: "major",
+      name: e.a.name,
+      upright,
+      keywords: upright ? [...e.a.uprightKeywords] : [...e.a.reversedKeywords],
+      meaning: upright ? e.a.upright : e.a.reversed,
+      evidence: position === "situation"
+        ? `ensemble ${Math.round(f.prob.ensemble * 100)}%, median ${Math.round(f.prob.median * 100)}%, dispersion ${f.dispersion.toFixed(2)}`
+        : `band ${Math.round(f.prob.band.p10 * 100)}–${Math.round(f.prob.band.p90 * 100)}%, polarization ${f.polarization}`,
+    };
+  };
+  const cards: TarotCard[] = [];
+
+  // 1. Situation: whatever dominates this run. 2. Crossing: the next-strongest tension.
+  cards.push(majorCard("situation"), majorCard("crossing"));
+
+  // 3. Voice: the highest-influence agent as a court card, aligned-or-not with where the swarm ended.
+  const byId = new Map(sim.personas.map((p) => [p.id, p]));
+  const voice = [...sim.personas].sort((a, b) => b.influence - a.influence || a.id.localeCompare(b.id))[0]!;
+  const ownTopPost = sim.feed.filter((x) => x.authorId === voice.id)
+    .sort((a, b) => b.likes + 2 * b.reposts - (a.likes + 2 * a.reposts))[0];
+  const aligned = (voice.stance > 0) === (f.prob.ensemble >= 0.5);
+  cards.push({
+    position: "voice",
+    arcana: "persona",
+    name: voice.name,
+    epithet: voice.influence >= 4 ? "the Standard-Bearer" : voice.influence <= 2 ? "the Quiet Bell" : "the Second Voice",
+    upright: aligned,
+    keywords: aligned ? ["in step"] : ["off-key"],
+    meaning: aligned
+      ? "Their voice carried furthest, and it points where the swarm went."
+      : "A leading voice stands against where the swarm finally leans.",
+    evidence: ownTopPost
+      ? `Most-liked post (${ownTopPost.likes}♥): "${str(ownTopPost.text, 110)}" · influence ${voice.influence}/5.`
+      : `Influence ${voice.influence}/5, final stance ${voice.stance.toFixed(2)}.`,
+  });
+
+  // 4. Undertow: rising entity, else the news that landed, else the quietest large force.
+  const rising = entityMomentum(sim).find((e) => e.trend === "rising");
+  if (rising) {
+    cards.push({
+      position: "undertow",
+      arcana: "theme",
+      name: rising.name,
+      epithet: "the Rising Theme",
+      upright: (rising.tone ?? 0) >= 0,
+      keywords: ["gaining mentions"],
+      meaning: rising.tone !== undefined && rising.tone < 0
+        ? `Talk of ${rising.name} grows, and it pulls the room backward.`
+        : `Talk of ${rising.name} grows and pulls with the current.`,
+      evidence: `${rising.mentions} mentions and climbing across ${sim.round} rounds.`,
+    });
+  } else if (f.newsRounds > 0) {
+    cards.push({
+      position: "undertow",
+      arcana: "theme",
+      name: "The Herald",
+      upright: true,
+      keywords: ["news lands"],
+      meaning: "Events injected from above keep reshaping the feed.",
+      evidence: `World events on ${f.newsRounds} of ${sim.round} rounds.`,
+    });
+  } else {
+    let best: { p: Persona; moved: number } | undefined;
+    for (const p of sim.personas) {
+      const moved = p.memory.map((m) => num(/stance ([+-]\d+\.\d+)$/.exec(m)?.[1], 0)).reduce((s, v) => s + Math.abs(v), 0);
+      if (moved > (best?.moved ?? -1)) best = { p, moved };
+    }
+    cards.push({
+      position: "undertow",
+      arcana: "persona",
+      name: best!.p.name,
+      epithet: "the Slow Mover",
+      upright: false,
+      keywords: ["quiet pressure"],
+      meaning: "No rising theme and no news: this run turns on private persuasion.",
+      evidence: best!.moved > 0 ? `${best!.p.name}'s stance shifted ${best!.moved.toFixed(2)} in small steps.` : "Nothing moved much this run.",
+    });
+  }
+
+  // 5. Horizon: the next-strongest unused major turns here, oriented by where drift points
+  // relative to the ensemble; its evidence carries the projection numbers.
+  const hUp = f.projGap >= 0;
+  const horizonCard = majorCard("horizon");
+  cards.push({
+    ...horizonCard,
+    upright: hUp,
+    keywords: hUp ? ["direction set", ...horizonCard.keywords] : ["drift against", ...horizonCard.keywords],
+    meaning: hUp
+      ? `${horizonCard.meaning} The trajectory leans further toward "${sim.poles.for}".`
+      : `${horizonCard.meaning} The trajectory leans back toward "${sim.poles.against}".`,
+    evidence: `projection ${Math.round(projProb * 100)}% vs ensemble ${Math.round(f.prob.ensemble * 100)}%, band ±${Math.round((f.width / 2) * 100)}pts`,
+  });
+  void byId;
+
+  const ens = Math.round(f.prob.ensemble * 100);
+  return {
+    id: TAROT_ID,
+    headline: `${cards[0]!.name}${cards[0]!.upright ? "" : " reversed"} · ${cards[3]!.name} · ${cards[4]!.name}${cards[4]!.upright ? "" : " reversed"}`,
+    line: `Conjure™ Tarot deals the swarm itself: ${ens}% for "${sim.poles.for}", led by ${cards[0]!.name}${cards[0]!.upright ? "" : " reversed"}.`,
+    cards,
+    disclaimer: TAROT_DISCLAIMER,
+  };
+}
+
+/** An ASCII card face for chats, logs and dashboards: fixed width, deterministic bytes. */
+export function renderCardFace(card: TarotCard, width = 34): string {
+  const inner = width - 4;
+  const pad = (s: string) => `${s}${" ".repeat(Math.max(0, inner - [...s].length))}`;
+  const row = (s = "") => `| ${pad([...String(s)].slice(0, inner).join(""))} |`;
+  const border = `+${"-".repeat(width - 2)}+`;
+  const title = card.epithet ? `${card.name}, ${card.epithet}` : card.name;
+  return [
+    border,
+    row(card.arcana === "major" ? `✦ ${card.upright ? "upright" : "reversed"}` : "· persona/theme"),
+    row(title),
+    row(""),
+    ...card.keywords.map((k) => row(`· ${k}`)),
+    row(""),
+    ...(card.meaning.match(new RegExp(`.{1,${inner}}(\\s|$)`, "g")) ?? []).map((chunk) => row(chunk.trimEnd())),
+    row(""),
+    ...(card.evidence ? (card.evidence.match(new RegExp(`.{1,${inner}}(\\s|$)`, "g")) ?? []).map((chunk) => row(`~ ${chunk.trimEnd()}`)) : []),
+    border,
+  ].join("\n");
 }
 
 export async function interview(complete: Complete, sim: Simulation, agentId: string, question: string, history: { q: string; a: string }[] = []): Promise<string> {
