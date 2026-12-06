@@ -188,6 +188,17 @@ test("the gateway alone is enough to pick open weights over the mock", async () 
   await withEnv({ ...GATEWAY, CONJURE_LLM_URL: undefined }, async () => assert.equal(openWeightsConfigured(), false));
 });
 
+test("malformed tool-call arguments surface as a null input, not a silent {}", async () => {
+  const call = (args) => ({ choices: [{ message: { tool_calls: [{ id: "c", function: { name: "write_file", arguments: args } }] } }] });
+  for (const bad of ['{"path": "a.txt", "contents": "tru', "[1,2]", "5"]) {
+    const { p } = make({}, () => call(bad));
+    const out = await p.turn({ system: "s", messages: [{ role: "user", content: "go" }] });
+    assert.equal(out.content[0].input, null, bad);
+  }
+  const ok = make({}, () => call('{"path":"a"}'));
+  assert.deepEqual((await ok.p.turn({ system: "s", messages: [{ role: "user", content: "go" }] })).content[0].input, { path: "a" });
+});
+
 test("timeout still applies when the caller passes an abort signal", async () => {
   const fetchImpl = (url, init) =>
     new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));

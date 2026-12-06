@@ -250,12 +250,15 @@ export class OpenWeightsProvider {
     const content = [];
     if (text) content.push({ type: "text", text });
     for (const c of msg.tool_calls ?? []) {
-      let input = {};
+      // Unparseable or non-object arguments become null, so the engine reports
+      // "input must be an object" to the model instead of a misleading missing-field error.
+      let input;
       try {
         input = typeof c.function?.arguments === "string" ? JSON.parse(c.function.arguments || "{}") : c.function?.arguments ?? {};
       } catch {
-        input = {};
+        input = null;
       }
+      if (typeof input !== "object" || Array.isArray(input)) input = null;
       content.push({ type: "tool_use", id: c.id || `toolu_ow_${++openWeightsCall}`, name: c.function?.name ?? "", input });
     }
     return {
