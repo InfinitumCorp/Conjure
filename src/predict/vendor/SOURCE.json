@@ -1,8 +1,11 @@
 {
   "repo": "InfinitumCorp/infinitum-nexus",
-  "commit": "330d5a0",
+  "commit": "f9ee9f7c",
   "files": [
     "packages/conjure/src/conjure.ts",
     "packages/scalus/src/llm.ts"
+  ],
+  "shim": [
+    "ai.ts (hand-maintained; see file header)"
   ]
 }
