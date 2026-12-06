@@ -64,6 +64,9 @@ export function formatForecast(prediction) {
     `Conjure™ forecast: ${r.outcome}`,
     `${pct}% likely that ${prediction.poles?.for || "it happens"} (${r.confidence} confidence, ${prediction.agents} agents over ${prediction.rounds} rounds).`,
   ];
+  // The swarm's own aggregate from the modeling layer, when the service attached it.
+  const m = r.model ?? prediction.model;
+  if (m) lines.push(`Swarm ensemble: ${Math.round(m.probability.ensemble * 100)}% (10–90% band ${Math.round(m.probability.band.p10 * 100)}–${Math.round(m.probability.band.p90 * 100)}%, ${m.dynamics.polarization}).`);
   if (r.drivers?.length) lines.push(`Drivers: ${r.drivers.slice(0, 3).join("; ")}.`);
   if (r.signals?.length) lines.push(`Watch: ${r.signals.slice(0, 3).join("; ")}.`);
   lines.push("A simulation is evidence, not proof.");
