@@ -1,6 +1,6 @@
 {
   "repo": "InfinitumCorp/infinitum-nexus",
-  "commit": "f9ee9f7c",
+  "commit": "88bedf8a",
   "files": [
     "packages/conjure/src/conjure.ts",
     "packages/scalus/src/llm.ts"
