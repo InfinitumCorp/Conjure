@@ -56,7 +56,7 @@ export function publicView(rec, { full = false } = {}) {
     question: rec.question, mode: rec.mode, createdAt: rec.createdAt, startedAt: rec.startedAt, finishedAt: rec.finishedAt,
     round: sim?.round ?? 0, rounds: sim?.rounds ?? rec.rounds, agents: sim?.personas.length ?? rec.agents,
     poles: sim?.poles, stats: sim?.stats ?? [], report: sim?.report ? { ...sim.report, steps: undefined } : undefined,
-    model: sim?.model, story: sim?.story, calls: sim?.calls ?? 0, maxCalls: sim?.maxCalls,
+    model: sim?.model, story: sim?.story, tarot: sim?.tarot, calls: sim?.calls ?? 0, maxCalls: sim?.maxCalls,
     research: rec.research || undefined,
     sources: rec.sources,
   };

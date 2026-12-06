@@ -1,4 +1,4 @@
-// Synced from infinitum-nexus packages/scalus/src/llm.ts @ 88bedf8a. Do not edit here; edit Nexus and re-run scripts/sync-nexus.mjs.
+// Synced from infinitum-nexus packages/scalus/src/llm.ts @ d6e86a6b. Do not edit here; edit Nexus and re-run scripts/sync-nexus.mjs.
 /**
  * SCALVS.ai agent engine: the model plans, calls tools, reads the results and continues
  * until it can answer. Runs on open-weight models through @infinitum/ai, which
