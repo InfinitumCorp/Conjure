@@ -85,6 +85,13 @@ const TOOLS = [
 
 const RESERVED = new Set(["conjure.json", "transcript.jsonl"]);
 
+/** True when a model-supplied path names a Conjure-owned file, however it is spelled (./x, a/../x, X on case-insensitive disks). */
+export function isReservedPath(p) {
+  if (typeof p !== "string") return false;
+  const norm = path.posix.normalize(p.replace(/\\/g, "/")).replace(/^(\.\/)+/, "").toLowerCase();
+  return RESERVED.has(norm);
+}
+
 // Hand-rolled validation: eager input streaming means the server does not
 // validate tool inputs, so the client must before running anything.
 function validateInput(name, input) {
@@ -92,7 +99,7 @@ function validateInput(name, input) {
   const str = (k) => typeof input[k] === "string" && input[k].length > 0;
   if (name === "write_file") {
     if (!(str("path") && typeof input.contents === "string")) return "write_file needs path and contents strings";
-    if (RESERVED.has(input.path.replace(/^\.\//, ""))) return `${input.path} is reserved for Conjure`;
+    if (isReservedPath(input.path)) return `${input.path} is reserved for Conjure`;
     return null;
   }
   if (name === "read_file") return str("path") ? null : "read_file needs a path string";
@@ -302,6 +309,9 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
       plan = JSON.parse(planMsg.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
     } catch {
       throw new ConjureError("planner did not return valid JSON");
+    }
+    if (!plan || typeof plan !== "object" || !Array.isArray(plan.files) || plan.files.some((f) => typeof f?.path !== "string")) {
+      throw new ConjureError("planner returned a plan without a valid file list");
     }
     emit({ type: "plan", plan });
 
