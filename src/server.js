@@ -194,7 +194,7 @@ async function handleLogin(req, res, url) {
 }
 
 function logout(req, res) {
-  const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+  const secure = isSecure(req) ? "; Secure" : "";
   res.writeHead(303, { location: "/login", "set-cookie": `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}` }).end();
 }
 
