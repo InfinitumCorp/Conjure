@@ -110,6 +110,12 @@ const TOOLS = [
 
 const RESERVED = new Set(["conjure.json", "transcript.jsonl"]);
 
+/** True when a model-supplied path lands on a reserved file, however it is spelled. */
+const isReserved = (p) => RESERVED.has(path.posix.normalize(p.replace(/\\/g, "/")).replace(/[. ]+$/, "").toLowerCase());
+
+// File system errors a model can cause with a bad path (reading a folder, writing under a file).
+const BAD_PATH = new Set(["ENOENT", "EISDIR", "ENOTDIR", "EEXIST", "ENAMETOOLONG", "EINVAL", "ERR_INVALID_ARG_VALUE"]);
+
 // Hand-rolled validation: eager input streaming means the server does not
 // validate tool inputs, so the client must before running anything.
 function validateInput(name, input) {
@@ -117,7 +123,7 @@ function validateInput(name, input) {
   const str = (k) => typeof input[k] === "string" && input[k].length > 0;
   if (name === "write_file") {
     if (!(str("path") && typeof input.contents === "string")) return "write_file needs path and contents strings";
-    if (RESERVED.has(input.path.replace(/^\.\//, ""))) return `${input.path} is reserved for Conjure`;
+    if (isReserved(input.path)) return `${input.path} is reserved for Conjure`;
     return null;
   }
   if (name === "read_file") return str("path") ? null : "read_file needs a path string";
@@ -274,8 +280,9 @@ async function forge({ provider, workspace, expected, firstMessage, maxTurns, ma
           }
         }
       } catch (err) {
-        if (!(err instanceof WorkspaceError) && err.code !== "ENOENT") throw err;
-        results.push({ type: "tool_result", tool_use_id: tu.id, is_error: true, content: err.message });
+        if (!(err instanceof WorkspaceError) && !BAD_PATH.has(err.code)) throw err;
+        // Told to the model so it can fix the path, without the server's own directory names.
+        results.push({ type: "tool_result", tool_use_id: tu.id, is_error: true, content: err.message.split(workspace.root + path.sep).join("") });
       }
     }
     messages.push({ role: "user", content: results });
