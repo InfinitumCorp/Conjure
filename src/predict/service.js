@@ -11,6 +11,7 @@ import { mockComplete, mockReportFetch } from "./mock.js";
 import { openaiComplete, openaiAsAnthropicFetch } from "./openai.js";
 import { mockMode } from "../config.js";
 import { googleKey } from "../google-ai.js";
+import { writeAtomic } from "../atomic-write.js";
 
 const MAX_QUESTION = 500;
 const MAX_CONTEXT = 30000;
@@ -105,11 +106,8 @@ export class PredictionService extends EventEmitter {
   }
 
   async save(rec) {
-    const file = path.join(this.dir, `${rec.id}.json`);
-    const tmp = `${file}.${process.pid}.tmp`;
     const { controller: _c, ...data } = rec;
-    await fs.writeFile(tmp, JSON.stringify(data));
-    await fs.rename(tmp, file);
+    await writeAtomic(path.join(this.dir, `${rec.id}.json`), JSON.stringify(data));
   }
 
   get(id) {
@@ -128,7 +126,8 @@ export class PredictionService extends EventEmitter {
   async create({ product, user, source, question, context, agents, rounds, mock, research, geo }) {
     const q = typeof question === "string" ? question.trim() : "";
     if (!q) throw new ConjureError("Ask a question after @conjure");
-    if (!mock && !mockMode() && !process.env.ANTHROPIC_API_KEY && !process.env.CONJURE_LLM_URL) throw new ConjureError("No live model is configured on this server");
+    // Refuse now, not after queueing, when there is no model (the same test the run itself uses).
+    modelSetup({ mock });
     if (q.length > MAX_QUESTION) throw new ConjureError(`Keep the question under ${MAX_QUESTION} characters`);
     if (context !== undefined && typeof context !== "string") throw new ConjureError("context must be text");
     if ((context ?? "").length > MAX_CONTEXT) throw new ConjureError(`Keep the context under ${MAX_CONTEXT} characters`);
@@ -182,11 +181,8 @@ export class PredictionService extends EventEmitter {
   }
 
   async run(rec) {
-    const setup = modelSetup({ mock: rec.mock, delayMs: this.delayMs });
     const controller = new AbortController();
     rec.controller = controller;
-    rec.mode = setup.mode;
-    rec.model = setup.model;
     rec.status = "running";
     rec.startedAt = new Date().toISOString();
     this.emitUpdate(rec);
@@ -194,6 +190,11 @@ export class PredictionService extends EventEmitter {
       if (controller.signal.aborted) throw new ConjureError("cancelled");
     };
     try {
+      // Inside the try: a setup error must fail this run, not escape as an unhandled rejection.
+      const setup = modelSetup({ mock: rec.mock, delayMs: this.delayMs });
+      rec.mode = setup.mode;
+      rec.model = setup.model;
+      this.emitUpdate(rec);
       let seed = rec.context;
       if (rec.research) {
         // Ground the world in today's web: a cited brief from Conjure Search, ahead of any notes.
