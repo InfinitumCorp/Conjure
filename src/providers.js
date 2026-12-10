@@ -300,7 +300,13 @@ export class OpenWeightsProvider {
       }
       if (!res.ok) throw await openWeightsFailure(res);
     }
-    const msg = out.choices?.[0]?.message ?? {};
+    const msg = out?.choices?.[0]?.message;
+    // Some gateways answer 200 with only an error. Taken as an empty turn, the build would
+    // carry on with no files and report that its checks failed.
+    if (!msg) {
+      const said = typeof out?.error?.message === "string" ? out.error.message.slice(0, 300) : "";
+      throw new ModelServerError(said || "The model server sent an empty reply. Try again shortly.", 502);
+    }
     // Some servers inline the model's thinking; the engine only wants the answer.
     let text = String(msg.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
     // Some servers don't parse the model's own tool-call format (Qwen/Hermes <tool_call> tags)

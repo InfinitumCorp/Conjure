@@ -46,3 +46,10 @@ test("the web UI is told what the model server said", async () => {
     model.close();
   }
 });
+
+test("a reply with no answer in it is an error, not an empty turn", async () => {
+  const p = provider("http://five.test/v1", async () => new Response(JSON.stringify({ error: { message: "model is loading" } })));
+  await assert.rejects(p.turn(ask), (e) => e instanceof ModelServerError && e.message === "model is loading");
+  const empty = provider("http://six.test/v1", async () => new Response(JSON.stringify({ choices: [] })));
+  await assert.rejects(empty.turn(ask), /empty reply/);
+});

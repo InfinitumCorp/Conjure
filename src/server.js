@@ -551,7 +551,9 @@ ${body.context || ""}`) });
     } catch (err) {
       if (err instanceof PredictError) return json(res, 400, { error: err.message });
       if (err instanceof SyntaxError) return json(res, 400, { error: "invalid JSON" });
-      throw err;
+      // The interview is one model call; when it fails the caller can simply ask again.
+      console.error(`interview ${rec.id}: ${err.message}`);
+      return json(res, 502, { error: "the model could not answer; try again shortly" });
     }
   }
   return json(res, 405, { error: "method not allowed" });
