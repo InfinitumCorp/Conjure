@@ -86,6 +86,8 @@ export class PlanLookup {
     if (res.status === 401) return this.remember(userId, "conjure_free", "signin");
     if (!res.ok) return this.remember(userId, hit?.plan ?? "conjure_free", "unavailable", 60_000);
     const me = await res.json().catch(() => null);
+    // A reply that can't be read says nothing about what the person pays for.
+    if (!me || typeof me !== "object") return this.remember(userId, hit?.plan ?? "conjure_free", "unavailable", 60_000);
     return this.remember(userId, conjurePlanFrom(me), "ok");
   }
 

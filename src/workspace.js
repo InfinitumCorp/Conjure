@@ -5,6 +5,8 @@ import path from "node:path";
 
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_FILES = 60;
+// Conjure's own records, which don't count toward the file limit.
+const RECORDS = new Set(["conjure.json", "transcript.jsonl"]);
 
 export class Workspace {
   constructor(root) {
@@ -40,9 +42,9 @@ export class Workspace {
       throw new WorkspaceError(`file too large (max ${MAX_FILE_BYTES} bytes)`);
     }
     const target = this.resolve(relPath);
-    const existing = await this.list();
+    const existing = (await this.list()).filter((f) => !RECORDS.has(f));
     const rel = this.rel(target);
-    if (!existing.includes(rel) && existing.length >= MAX_FILES) {
+    if (!RECORDS.has(rel) && !existing.includes(rel) && existing.length >= MAX_FILES) {
       throw new WorkspaceError(`too many files (max ${MAX_FILES})`);
     }
     await fs.mkdir(path.dirname(target), { recursive: true });
