@@ -634,6 +634,11 @@ const server = http.createServer(guarded(async (req, res) => {
   if (wait) return res.writeHead(429, { "content-type": "application/json", "retry-after": String(wait) }).end(JSON.stringify({ error: "too many wrong credentials; try again later" }));
   const who = principal(req);
   if (presented && access.enabled) who ? guesses.succeed(ip) : guesses.fail(ip);
+  // An expired session cookie is dropped, or the browser keeps sending it and each request counts
+  // as another wrong guess until the person who only needs to sign in again is locked out.
+  if (!who && !req.headers.authorization && cookies(req)[COOKIE]) {
+    res.setHeader("set-cookie", `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${isSecure(req) ? "; Secure" : ""}`);
+  }
   const isApi = url.pathname.startsWith("/api/") || url.pathname.startsWith("/v1/");
   if (!who) {
     if (req.method === "GET" && !isApi) return res.writeHead(303, { location: "/login" }).end();
