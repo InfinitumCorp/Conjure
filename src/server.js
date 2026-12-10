@@ -382,6 +382,8 @@ async function runJob(req, res, who, job, label, geo, dir) {
 
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
   const send = (e) => !res.writableEnded && res.write(`data: ${JSON.stringify(e)}\n\n`);
+  // A model can think for minutes without sending anything; proxies close a silent stream.
+  const ping = setInterval(() => !res.writableEnded && res.write(": ping\n\n"), 15000);
 
   const onEvent = (e) => {
     if (e.type === "error") return; // reported below with a friendly message
@@ -403,6 +405,7 @@ async function runJob(req, res, who, job, label, geo, dir) {
     if (message) send({ type: "error", message });
   } finally {
     finished = true;
+    clearInterval(ping);
     jobs.delete(id);
     res.end();
   }
@@ -434,15 +437,15 @@ function streamPrediction(req, res, rec, full) {
   req.on("close", finish);
 }
 
-// Searches per product per day (UTC), kept in memory: a restart resets the count.
+// Searches and interviews per product per day (UTC), kept in memory: a restart resets the count.
 const SEARCH_DAILY_LIMIT = Math.max(1, Number(process.env.CONJURE_SEARCH_DAILY_LIMIT) || 1000);
-const searchCounts = new Map();
-function countSearch(product) {
+const dailyCounts = new Map();
+function countToday(kind, product) {
   const day = new Date().toISOString().slice(0, 10);
-  for (const k of searchCounts.keys()) if (!k.startsWith(day)) searchCounts.delete(k);
-  const key = `${day}:${product}`;
-  const n = (searchCounts.get(key) ?? 0) + 1;
-  searchCounts.set(key, n);
+  for (const k of dailyCounts.keys()) if (!k.startsWith(day)) dailyCounts.delete(k);
+  const key = `${day}:${kind}:${product}`;
+  const n = (dailyCounts.get(key) ?? 0) + 1;
+  dailyCounts.set(key, n);
   return n;
 }
 
@@ -457,7 +460,7 @@ async function handleSearch(req, res, url, who, product) {
   const query = typeof body?.query === "string" ? body.query.trim() : "";
   if (query.length < 3 || query.length > 1000) return json(res, 400, { error: "query must be 3 to 1000 characters" });
   if (!search.configured) return json(res, 503, { error: "Web search isn't switched on for this server." });
-  if (who.kind === "product" && countSearch(product) > SEARCH_DAILY_LIMIT) return json(res, 429, { error: `daily limit of ${SEARCH_DAILY_LIMIT} searches reached for ${product}` });
+  if (who.kind === "product" && countToday("search", product) > SEARCH_DAILY_LIMIT) return json(res, 429, { error: `daily limit of ${SEARCH_DAILY_LIMIT} searches reached for ${product}` });
   if (who.kind === "product") access.touchProduct(who.record);
   const started = Date.now();
   const user = typeof body.user === "string" ? body.user.slice(0, 120) : undefined;
@@ -539,6 +542,10 @@ ${body.context || ""}`) });
   if (req.method === "POST" && action === "interview") {
     try {
       const body = await readJson(req);
+      // Each answer is a model call, so a product gets as many a day as it gets forecasts.
+      if (who.kind === "product" && countToday("interview", product) > (who.dailyLimit ?? 500)) {
+        return json(res, 429, { error: `daily limit of ${who.dailyLimit} interview questions reached for ${product}` });
+      }
       return json(res, 200, { answer: await predictions.ask(rec, body.agentId, body.question) });
     } catch (err) {
       if (err instanceof PredictError) return json(res, 400, { error: err.message });
