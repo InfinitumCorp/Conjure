@@ -5,6 +5,7 @@
 
 import { parseJson } from "./vendor/conjure.ts";
 import { authHeaders } from "../llm-auth.js";
+import { sendWithRetry } from "../retry.js";
 import { sharedGoogle, GoogleUnavailable } from "../google-ai.js";
 
 const TIMEOUT_MS = Number(process.env.CONJURE_LLM_TIMEOUT_MS || 600_000);
@@ -36,7 +37,7 @@ async function failure(res) {
   return Object.assign(new Error(message), { status: res.status });
 }
 
-async function chat({ baseUrl, model, apiKey, fetchImpl = fetch, google, tier = "fast" }, body) {
+async function chat({ baseUrl, model, apiKey, fetchImpl = fetch, google, tier = "fast", retryBaseMs }, body) {
   // Google's Gemini free tier (auto/best) first when GEMINI_API_KEY is set; the configured server is the fallback.
   const g = google === undefined ? sharedGoogle(process.env) : google;
   if (g?.available) {
@@ -48,12 +49,13 @@ async function chat({ baseUrl, model, apiKey, fetchImpl = fetch, google, tier = 
       if (!baseUrl) return new Response(JSON.stringify({ error: { message: err.message } }), { status: 503 });
     }
   }
-  return fetchImpl(`${baseUrl}/chat/completions`, {
+  const headers = { "content-type": "application/json", ...(await authHeaders(apiKey)), ...ACCESS };
+  return sendWithRetry(() => fetchImpl(`${baseUrl}/chat/completions`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...(await authHeaders(apiKey)), ...ACCESS },
+    headers,
     body: JSON.stringify({ model, ...(REASONING ? { reasoning_effort: REASONING } : {}), ...body, max_tokens: withThinking(body.max_tokens) }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
+  }), { baseMs: retryBaseMs });
 }
 
 const JSON_RETRIES = 2;
