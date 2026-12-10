@@ -77,6 +77,16 @@ export function modelRouter(setup) {
   return { router: anthropicRouter({ apiKey: setup.llm.apiKey === "open" ? "" : setup.llm.apiKey, model: setup.llm.model, fetchImpl: setup.llm.fetchImpl ?? undefined, maxTokens: setup.llm.maxTokens }) };
 }
 
+/** The report writer's router, with the same cancel behaviour as the simulation's calls. */
+function cancellable(llm, signal, checkCancel) {
+  if (!llm.router) return llm;
+  const chat = async (request) => {
+    checkCancel();
+    return llm.router.chat({ ...request, signal });
+  };
+  return { ...llm, router: { ...llm.router, chat } };
+}
+
 export class PredictionService extends EventEmitter {
   constructor({ dir, concurrency = Number(process.env.CONJURE_PREDICT_CONCURRENCY || 2), delayMs = 0, onFinish, research } = {}) {
     super();
@@ -195,6 +205,11 @@ export class PredictionService extends EventEmitter {
       rec.mode = setup.mode;
       rec.model = setup.model;
       this.emitUpdate(rec);
+      // Cancelling stops the request in flight, and no further model call is made.
+      const complete = async (system, user, opts) => {
+        checkCancel();
+        return setup.complete(system, user, { ...opts, signal: controller.signal });
+      };
       let seed = rec.context;
       if (rec.research) {
         // Ground the world in today's web: a cited brief from Conjure Search, ahead of any notes.
@@ -214,7 +229,7 @@ ${seed}` : ""}`;
       }
       if (seed.length < 40) {
         // A bare "@conjure question" has no background: draft a neutral brief to seed the world.
-        seed = await setup.complete(
+        seed = await complete(
           "You write a neutral background brief for a forecasting simulation: who is involved, the current situation, and the forces on each side. Don't forecast. Plain prose, 120-200 words.",
           `Question: ${rec.question}${seed ? `\nNotes: ${seed}` : ""}`,
           { maxTokens: 600 },
@@ -222,17 +237,17 @@ ${seed}` : ""}`;
         if (seed.trim().length < 40) seed = `${rec.question}\n\n${seed}`.padEnd(41, ".");
       }
       checkCancel();
-      rec.sim = await createSimulation(setup.complete, { id: rec.id, question: rec.question, seed, agents: rec.agents, rounds: rec.rounds });
+      rec.sim = await createSimulation(complete, { id: rec.id, question: rec.question, seed, agents: rec.agents, rounds: rec.rounds });
       this.emitUpdate(rec);
       await this.save(rec);
       while (rec.sim.status !== "done") {
         checkCancel();
-        await step(setup.complete, rec.sim);
+        await step(complete, rec.sim);
         this.emitUpdate(rec);
         await this.save(rec);
       }
       checkCancel();
-      await writeReport(modelRouter(setup), rec.sim);
+      await writeReport(cancellable(modelRouter(setup), controller.signal, checkCancel), rec.sim);
       rec.status = "done";
     } catch (err) {
       if (controller.signal.aborted) rec.status = "cancelled";

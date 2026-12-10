@@ -6,6 +6,7 @@
 import { parseJson } from "./vendor/conjure.ts";
 import { authHeaders } from "../llm-auth.js";
 import { sendWithRetry } from "../retry.js";
+import { withTimeout } from "../deadline.js";
 import { sharedGoogle, GoogleUnavailable } from "../google-ai.js";
 
 const TIMEOUT_MS = Number(process.env.CONJURE_LLM_TIMEOUT_MS || 600_000);
@@ -37,12 +38,12 @@ async function failure(res) {
   return Object.assign(new Error(message), { status: res.status });
 }
 
-async function chat({ baseUrl, model, apiKey, fetchImpl = fetch, google, tier = "fast", retryBaseMs }, body) {
+async function chat({ baseUrl, model, apiKey, fetchImpl = fetch, google, tier = "fast", retryBaseMs }, body, signal) {
   // Google's Gemini free tier (auto/best) first when GEMINI_API_KEY is set; the configured server is the fallback.
   const g = google === undefined ? sharedGoogle(process.env) : google;
   if (g?.available) {
     try {
-      const out = await g.chat({ ...(REASONING ? { reasoning_effort: REASONING } : {}), ...body }, { tier });
+      const out = await g.chat({ ...(REASONING ? { reasoning_effort: REASONING } : {}), ...body }, { tier, signal });
       return new Response(JSON.stringify(out), { status: 200, headers: { "content-type": "application/json" } });
     } catch (err) {
       if (!(err instanceof GoogleUnavailable)) throw err;
@@ -54,7 +55,7 @@ async function chat({ baseUrl, model, apiKey, fetchImpl = fetch, google, tier = 
     method: "POST",
     headers,
     body: JSON.stringify({ model, ...(REASONING ? { reasoning_effort: REASONING } : {}), ...body, max_tokens: withThinking(body.max_tokens) }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: withTimeout(signal, TIMEOUT_MS),
   }), { baseMs: retryBaseMs });
 }
 
@@ -84,7 +85,7 @@ export function openaiComplete(cfg) {
     // models occasionally slip on syntax, so they're shown the error and asked again.
     const wantsJson = /\bjson\b/i.test(system) || /\bjson\b/i.test(user);
     for (let attempt = 0; ; attempt++) {
-      const res = await chat(cfg, { max_tokens: opts?.maxTokens ?? 2000, messages, ...(attempt ? { temperature: 0.2 } : {}) });
+      const res = await chat(cfg, { max_tokens: opts?.maxTokens ?? 2000, messages, ...(attempt ? { temperature: 0.2 } : {}) }, opts?.signal);
       if (!res.ok) throw await failure(res);
       const body = await res.json();
       const text = answer(body.choices?.[0]?.message?.content);
@@ -125,7 +126,7 @@ export function openaiAsAnthropicFetch(cfg) {
       }
     }
     const tools = (req.tools ?? []).map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
-    const res = await chat({ ...cfg, tier: "smart" }, { max_tokens: req.max_tokens, messages, ...(tools.length ? { tools } : {}) });
+    const res = await chat({ ...cfg, tier: "smart" }, { max_tokens: req.max_tokens, messages, ...(tools.length ? { tools } : {}) }, init.signal);
     if (!res.ok) throw await failure(res);
     const out = await res.json();
     const msg = out.choices?.[0]?.message ?? {};
