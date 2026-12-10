@@ -13,7 +13,7 @@ import { zipDeliverable } from "./zip.js";
 import { cidConfig, startSignIn, finishSignIn, clearPending } from "./cid.js";
 import { AccessStore, KNOWN_PRODUCTS } from "./access.js";
 import { PlanLookup } from "./plans.js";
-import { PredictionService, publicView } from "./predict/service.js";
+import { PredictionService, publicView, modelSetup } from "./predict/service.js";
 import { SearchService } from "./search/index.js";
 import { modelUsage } from "./predict/openai.js";
 import { GuessGuard, clientIp } from "./guard.js";
@@ -590,8 +590,9 @@ async function handleAdmin(req, res, url, who) {
       return json(res, 200, {
         me: { name: who.name, role: who.role },
         live: liveModelConfigured() && !mockMode(),
-        model: process.env.CONJURE_LLM_URL
-          ? process.env.CONJURE_LLM_MODEL || "qwen2.5:3b"
+        // What forecasts run on; with no live model, the one they would use once a key is added.
+        model: liveModelConfigured() && !mockMode()
+          ? modelSetup().model
           : process.env.CONJURE_PREDICT_MODEL || process.env.CONJURE_MODEL || "claude-opus-5-5",
         allowance: await modelUsage(),
         queue: predictions.stats(), builderBusy: jobs.size > 0, builds: [...jobs.values()].map((j) => jobView(j, true)),

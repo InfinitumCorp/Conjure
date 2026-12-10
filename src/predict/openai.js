@@ -8,6 +8,9 @@ import { authHeaders } from "../llm-auth.js";
 import { sendWithRetry } from "../retry.js";
 import { withTimeout } from "../deadline.js";
 import { sharedGoogle, GoogleUnavailable } from "../google-ai.js";
+import { sharedCustom, orderProviders } from "../llm-custom.js";
+import { toAnthropic, fromAnthropic } from "../llm-adapters.js";
+import { redactMessages } from "../resilience.js";
 
 const TIMEOUT_MS = Number(process.env.CONJURE_LLM_TIMEOUT_MS || 600_000);
 // "none" turns thinking off on reasoning models (qwen3, gpt-oss) so the token budget goes to the answer.
@@ -38,18 +41,43 @@ async function failure(res) {
   return Object.assign(new Error(message), { status: res.status });
 }
 
-async function chat({ baseUrl, model, apiKey, fetchImpl = fetch, google, tier = "fast", retryBaseMs }, body, signal) {
-  // Google's Gemini free tier (auto/best) first when GEMINI_API_KEY is set; the configured server is the fallback.
-  const g = google === undefined ? sharedGoogle(process.env) : google;
-  if (g?.available) {
-    try {
-      const out = await g.chat({ ...(REASONING ? { reasoning_effort: REASONING } : {}), ...body }, { tier, signal });
-      return new Response(JSON.stringify(out), { status: 200, headers: { "content-type": "application/json" } });
-    } catch (err) {
-      if (!(err instanceof GoogleUnavailable)) throw err;
-      if (!baseUrl) return new Response(JSON.stringify({ error: { message: err.message } }), { status: 503 });
+const asResponse = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+/** Claude through the Messages API, speaking chat completions like every other server here. */
+async function claudeChat({ apiKey, model }, body, { fetchImpl, signal, retryBaseMs }) {
+  const res = await sendWithRetry(() => fetchImpl("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify(toAnthropic(body, model)),
+    signal: withTimeout(signal, TIMEOUT_MS),
+  }), { baseMs: retryBaseMs });
+  return res.ok ? asResponse(fromAnthropic(await res.json(), model)) : res;
+}
+
+async function chat({ baseUrl, model, apiKey, fetchImpl = fetch, google, custom, claude, tier = "fast", retryBaseMs }, body, signal) {
+  // Google's Gemini free tier (when GEMINI_API_KEY is set) and added LLMs go first, by priority.
+  // The configured server is the fallback, or Claude when there is no server.
+  const chain = orderProviders(
+    google === undefined ? sharedGoogle(process.env) : google,
+    custom === undefined ? sharedCustom(process.env) : custom,
+    process.env,
+  );
+  if (chain.length) {
+    // Credentials pasted into a product's notes don't go to these services (the same as for builds).
+    const safe = process.env.CONJURE_OPEN_WEIGHTS_REDACT === "off" ? body : { ...body, messages: redactMessages(body.messages).messages };
+    let last;
+    for (const p of chain) {
+      try {
+        const reasoning = p.name === "google" && REASONING ? { reasoning_effort: REASONING } : {};
+        return asResponse(await p.chat({ ...reasoning, ...safe }, { tier, signal }));
+      } catch (err) {
+        if (!(err instanceof GoogleUnavailable)) throw err;
+        last = err;
+      }
     }
+    if (!baseUrl && !claude) return asResponse({ error: { message: last.message } }, 503);
   }
+  if (!baseUrl && claude) return claudeChat(claude, body, { fetchImpl, signal, retryBaseMs });
   const headers = { "content-type": "application/json", ...(await authHeaders(apiKey)), ...ACCESS };
   return sendWithRetry(() => fetchImpl(`${baseUrl}/chat/completions`, {
     method: "POST",

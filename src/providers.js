@@ -201,7 +201,9 @@ export class OpenWeightsProvider {
     this.fetchImpl = fetchImpl;
     this.timeoutMs = timeoutMs;
     this.openModel = this.model;
-    if (this.chain.length && !(model || env.CONJURE_OPEN_WEIGHTS_MODEL)) this.model = "gemini-auto";
+    if (this.chain.length && !(model || env.CONJURE_OPEN_WEIGHTS_MODEL)) {
+      this.model = this.chain[0].name === "google" ? "gemini-auto" : `${this.chain[0].name}-auto`;
+    }
   }
 
   /**

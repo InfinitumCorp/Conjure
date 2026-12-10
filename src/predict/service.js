@@ -11,6 +11,7 @@ import { mockComplete, mockReportFetch } from "./mock.js";
 import { openaiComplete, openaiAsAnthropicFetch } from "./openai.js";
 import { mockMode } from "../config.js";
 import { googleKey } from "../google-ai.js";
+import { sharedCustom } from "../llm-custom.js";
 import { writeAtomic } from "../atomic-write.js";
 
 const MAX_QUESTION = 500;
@@ -36,17 +37,19 @@ export function modelSetup({ mock, delayMs } = {}) {
   // caller passes mock explicitly in code; never as a fallback for a missing model.
   const useMock = mock === true || mockMode();
   const googleOn = Boolean(googleKey(process.env));
-  if (!useMock && !apiKey && !openUrl && !googleOn) throw new ConjureError("No live model is configured on this server");
+  const added = sharedCustom(process.env);
+  if (!useMock && !apiKey && !openUrl && !googleOn && !added.length) throw new ConjureError("No live model is configured on this server");
+  const claudeModel = process.env.CONJURE_PREDICT_MODEL || process.env.CONJURE_MODEL || "claude-opus-5-5";
+  const claudeFirst = process.env.CONJURE_PROVIDER === "claude" && Boolean(apiKey);
   if (useMock) return { mode: "mock", model: "mock", complete: mockComplete({ delayMs }), llm: { apiKey: "mock", model: "mock", fetchImpl: mockReportFetch(), routerFromFetch: true } };
-  if (openUrl || googleOn) {
-    // Google's free Gemini (auto/best) goes first inside the chat call when GEMINI_API_KEY is set; an
-    // open-source model on an OpenAI-compatible server (Ollama by default) takes precedence.
-    const model = process.env.CONJURE_LLM_MODEL || (googleOn ? "gemini-auto" : "qwen2.5:3b");
-    const cfg = { baseUrl: openUrl, model, apiKey: process.env.CONJURE_LLM_KEY || "" };
+  if (!claudeFirst && (openUrl || googleOn || added.length)) {
+    // Google's free Gemini (when GEMINI_API_KEY is set) and added LLMs go first inside the chat call;
+    // then the open-source model server (CONJURE_LLM_URL), or Claude when there is none.
+    const model = process.env.CONJURE_LLM_MODEL || (googleOn ? "gemini-auto" : openUrl ? "qwen2.5:3b" : `${added[0].name}-auto`);
+    const cfg = { baseUrl: openUrl, model, apiKey: process.env.CONJURE_LLM_KEY || "", claude: apiKey ? { apiKey, model: claudeModel } : undefined };
     return { mode: "live", model, complete: openaiComplete(cfg), llm: { apiKey: "open", model, maxTokens: 3000, fetchImpl: openaiAsAnthropicFetch(cfg), routerFromFetch: true } };
   }
-  const model = process.env.CONJURE_PREDICT_MODEL || process.env.CONJURE_MODEL || "claude-opus-5-5";
-  return { mode: "live", model, complete: claudeComplete({ apiKey, model }), llm: { apiKey, model, maxTokens: 3000, fetchImpl: null, routerFromFetch: true } };
+  return { mode: "live", model: claudeModel, complete: claudeComplete({ apiKey, model: claudeModel }), llm: { apiKey, model: claudeModel, maxTokens: 3000, fetchImpl: null, routerFromFetch: true } };
 }
 
 /** What products and the dashboard see: no API internals, the feed trimmed to what matters. */
