@@ -28,6 +28,23 @@ export const KNOWN_PRODUCTS = {
   revenue: "Infinitum Revenue", exchange: "Cumulus Exchange", nexus: "Infinitum Nexus",
 };
 
+const deriveSecret = (key) => crypto.createHmac("sha256", key).update("conjure-session-v2").digest();
+
+/** The local server's own random key, created on first run and reused after that. */
+async function localKey(file) {
+  try {
+    await fs.writeFile(file, crypto.randomBytes(32).toString("hex"), { flag: "wx", mode: 0o600 });
+  } catch (err) {
+    if (err.code !== "EEXIST") throw err;
+  }
+  const key = (await fs.readFile(file, "utf8")).trim();
+  if (/^[0-9a-f]{64}$/.test(key)) return key;
+  // Cut short by a crash or a full disk. An empty key would make build folder names guessable.
+  const fresh = crypto.randomBytes(32).toString("hex");
+  await writeAtomic(file, fresh, { mode: 0o600 });
+  return fresh;
+}
+
 export class AccessStore {
   constructor({ file, ownerToken }) {
     this.file = file;
@@ -35,11 +52,15 @@ export class AccessStore {
     this.data = { products: [], users: [] };
     this.usageFile = path.join(path.dirname(file), "usage.jsonl");
     // Cookie signing key: derived from the owner token so sessions survive restarts.
-    this.secret = crypto.createHmac("sha256", this.ownerToken || crypto.randomBytes(32)).update("conjure-session-v2").digest();
+    // Without a token, load() derives it from a key kept next to the accounts file.
+    this.secret = deriveSecret(this.ownerToken || crypto.randomBytes(32));
   }
 
   async load() {
     await fs.mkdir(path.dirname(this.file), { recursive: true });
+    // The account's build folder is named from the secret: a new one on every start would
+    // leave each restart with an empty history.
+    if (!this.ownerToken) this.secret = deriveSecret(await localKey(path.join(path.dirname(this.file), "local-secret")));
     let text;
     try {
       text = await fs.readFile(this.file, "utf8");
