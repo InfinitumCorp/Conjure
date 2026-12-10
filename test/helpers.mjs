@@ -25,6 +25,17 @@ function freePort() {
  * A server that doesn't start is killed, so a failure never leaves the test run hanging.
  */
 export async function spawnServer(env = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await startOnce(env);
+    } catch (err) {
+      // Another test file can take a port between picking it and listening on it.
+      if (attempt >= 3 || !err.message.includes("EADDRINUSE")) throw err;
+    }
+  }
+}
+
+async function startOnce(env) {
   const port = await freePort();
   const previewPort = await freePort();
   const child = spawn(process.execPath, ["src/server.js"], {
@@ -39,12 +50,15 @@ export async function spawnServer(env = {}) {
   const deadline = Date.now() + START_TIMEOUT_MS;
   while (child.exitCode === null && Date.now() < deadline) {
     try {
-      if ((await fetch(`${base}/healthz`, { signal: AbortSignal.timeout(2000) })).ok) {
+      // Both ports must be this child's own: another test's server may answer on a port we picked.
+      if (log.includes("Conjure UI on") && log.includes("previews on") && (await fetch(`${base}/healthz`, { signal: AbortSignal.timeout(2000) })).ok) {
         return { base, preview: `http://127.0.0.1:${previewPort}`, log: () => log, stop: () => child.kill() };
       }
     } catch {}
     await new Promise((r) => setTimeout(r, 50));
   }
+  // Give the pipes a moment to deliver why it exited.
+  if (child.exitCode !== null) await new Promise((r) => setTimeout(r, 100));
   child.kill();
   throw new Error(`server did not start:\n${log}`);
 }
