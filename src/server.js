@@ -120,14 +120,40 @@ async function serveFile(res, file) {
   }
 }
 
+/** The request body as a JSON object. Throws SyntaxError for anything else, so callers answer 400. */
 async function readJson(req, limit = 16 * 1024) {
-  let body = "";
+  const chunks = [];
+  let bytes = 0;
   for await (const chunk of req) {
-    body += chunk;
-    if (body.length > limit) throw new Error("body too large");
+    bytes += chunk.length;
+    if (bytes > limit) throw new SyntaxError("body too large");
+    chunks.push(chunk);
   }
-  return JSON.parse(body);
+  // Decoded in one piece: a character split across two chunks would otherwise be garbled.
+  const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new SyntaxError("body must be a JSON object");
+  return body;
 }
+
+/** The request's URL, or null when the request line can't be parsed ("//", "http://["). */
+function requestUrl(req) {
+  try {
+    return new URL(req.url, "http://localhost");
+  } catch {
+    return null;
+  }
+}
+
+/** A request handler that can't take the process down: an error answers 500 instead. */
+const guarded = (handler) => async (req, res) => {
+  try {
+    await handler(req, res);
+  } catch (err) {
+    console.error(err);
+    if (res.headersSent) return res.destroy();
+    res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "unexpected error" }));
+  }
+};
 
 // --- Access control (only when CONJURE_ACCESS_TOKEN is set; otherwise local and open) ---
 const COOKIE = "conjure_session";
@@ -353,9 +379,6 @@ async function runJob(req, res, who, job, label, geo) {
 
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
   const send = (e) => !res.writableEnded && res.write(`data: ${JSON.stringify(e)}\n\n`);
-  const provider = makeProvider({ delayMs: MOCK_DELAY });
-  send({ type: "start", id, provider: provider.name, model: provider.model });
-  if (geo) send({ type: "geo", country: geo.country, categories: geo.categories, route: geo.route });
 
   const onEvent = (e) => {
     if (e.type === "error") return; // reported below with a friendly message
@@ -367,6 +390,10 @@ async function runJob(req, res, who, job, label, geo) {
     else send(e);
   };
   try {
+    // Inside the try: if this throws, the job slot must still be freed.
+    const provider = makeProvider({ delayMs: MOCK_DELAY });
+    send({ type: "start", id, provider: provider.name, model: provider.model });
+    if (geo) send({ type: "geo", country: geo.country, categories: geo.categories, route: geo.route });
     await job(provider, controller.signal, onEvent);
   } catch (err) {
     const message = friendly(err);
@@ -580,8 +607,9 @@ async function handleAdmin(req, res, url, who) {
   return json(res, 404, { error: "not found" });
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, "http://localhost");
+const server = http.createServer(guarded(async (req, res) => {
+  const url = requestUrl(req);
+  if (!url) return res.writeHead(400).end("bad request");
   res.setHeader("x-content-type-options", "nosniff");
   res.setHeader("x-frame-options", "DENY");
   res.setHeader("referrer-policy", "same-origin");
@@ -742,11 +770,12 @@ const server = http.createServer(async (req, res) => {
       refine({ dir, change: payload.change, provider, signal, onEvent }), `refine ${payload.dir}: ${payload.change.slice(0, 100)}`, geoAnnotation(req, payload, payload.change));
   }
   res.writeHead(404).end("not found");
-});
+}));
 
-const preview = http.createServer(async (req, res) => {
+const preview = http.createServer(guarded(async (req, res) => {
   if (req.method !== "GET") return res.writeHead(405).end();
-  const url = new URL(req.url, "http://localhost");
+  const url = requestUrl(req);
+  if (!url) return res.writeHead(400).end("bad request");
   let rel;
   try {
     rel = decodeURIComponent(url.pathname.slice(1));
@@ -758,12 +787,14 @@ const preview = http.createServer(async (req, res) => {
   const file = confined(OUT, rel);
   if (!file) return res.writeHead(400).end("bad path");
   // Paths are /<space>/<deliverable>/<file>. Run records stay private: only the deliverable's own files are served.
-  const parts = rel.split("/");
+  // Checked on the resolved path, so "//", "./" or an encoded "../" can't dress up a private file's name.
+  const parts = path.relative(OUT, file).split(path.sep);
   if (parts.length < 3 || !SPACE_RE.test(parts[0])) return res.writeHead(404).end("not found");
-  if (parts.length === 3 && (parts[2] === "transcript.jsonl" || parts[2] === "conjure.json")) return res.writeHead(404).end("not found");
-  if (path.basename(rel) === "transcript.jsonl") return res.writeHead(404).end("not found");
+  // Case-insensitive disks (and Windows' trailing dots, spaces and ":streams") open the same file under other names.
+  const name = parts.at(-1).split(":")[0].replace(/[. ]+$/, "").toLowerCase();
+  if (name === "transcript.jsonl" || (parts.length === 3 && name === "conjure.json")) return res.writeHead(404).end("not found");
   return serveFile(res, file);
-});
+}));
 
 server.listen(PORT, HOST, () => {
   const mode = mockMode() ? "test mode: scripted mock" : liveModelConfigured() ? `live: ${makeProvider().model}` : "NO LIVE MODEL: builds and forecasts are refused";
