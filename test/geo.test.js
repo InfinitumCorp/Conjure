@@ -1,7 +1,8 @@
 // Synthetic v2ray GeoIPList / GeoSiteList fixtures. These are not the v2fly datasets.
+import { spawnServer } from "./helpers.mjs";
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -193,37 +194,15 @@ describe("geo fetch lock", () => {
 });
 
 function startServer(extraEnv = {}) {
-  const port = 49000 + Math.floor(Math.random() * 1000) * 2;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "geo-srv-"));
-  const child = spawn(process.execPath, ["src/server.js"], {
-    cwd: root,
-    env: {
-      ...process.env,
-      ANTHROPIC_API_KEY: "",
-      CONJURE_MOCK: "1",
-      INFINITUM_GEO_ENABLED: "",
-      PORT: String(port),
-      PREVIEW_PORT: String(port + 1),
-      CONJURE_OUT: path.join(tmp, "out"),
-      CONJURE_DATA: path.join(tmp, "data"),
-      ...extraEnv,
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let log = "";
-  child.stdout.on("data", (d) => (log += d));
-  child.stderr.on("data", (d) => (log += d));
-  const base = `http://127.0.0.1:${port}`;
-  const ready = (async () => {
-    for (let i = 0; i < 100; i++) {
-      try {
-        if ((await fetch(`${base}/healthz`)).ok) return;
-      } catch {}
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    throw new Error(`server did not start:\n${log}`);
-  })();
-  return { base, tmp, ready, log: () => log, stop: () => child.kill() };
+  const s = { tmp, stop: () => {}, log: () => "" };
+  s.ready = spawnServer({
+    INFINITUM_GEO_ENABLED: "",
+    CONJURE_OUT: path.join(tmp, "out"),
+    CONJURE_DATA: path.join(tmp, "data"),
+    ...extraEnv,
+  }).then((started) => Object.assign(s, started));
+  return s;
 }
 
 describe("geo routing in the product server", () => {

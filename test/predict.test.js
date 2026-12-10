@@ -1,8 +1,8 @@
 // @conjure: the mention parser, the prediction API for products, staff accounts and the dashboard API.
+import { spawnServer } from "./helpers.mjs";
 import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,26 +12,9 @@ import { parseConjureMention, formatForecast, createConjure } from "../client/co
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OWNER = "owner-token-xyz789";
 
-async function startServer(extraEnv = {}) {
-  const port = 46000 + Math.floor(Math.random() * 900) * 2;
+function startServer(extraEnv = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "conjure-pred-"));
-  const child = spawn(process.execPath, ["src/server.js"], {
-    cwd: root,
-    env: { ...process.env, ANTHROPIC_API_KEY: "", CONJURE_MOCK: "1", PORT: String(port), PREVIEW_PORT: String(port + 1), CONJURE_OUT: path.join(tmp, "out"), CONJURE_DATA: path.join(tmp, "data"), ...extraEnv },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let log = "";
-  child.stdout.on("data", (d) => (log += d));
-  child.stderr.on("data", (d) => (log += d));
-  const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`${base}/healthz`)).ok) break;
-    } catch {}
-    await new Promise((r) => setTimeout(r, 50));
-    if (i === 99) throw new Error(`server did not start:\n${log}`);
-  }
-  return { base, stop: () => child.kill(), log: () => log };
+  return spawnServer({ CONJURE_OUT: path.join(tmp, "out"), CONJURE_DATA: path.join(tmp, "data"), ...extraEnv });
 }
 
 const auth = (t) => ({ authorization: `Bearer ${t}`, "content-type": "application/json" });

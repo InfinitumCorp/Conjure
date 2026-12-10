@@ -1,0 +1,50 @@
+// Shared by the tests that run the real server in a child process.
+import { spawn } from "node:child_process";
+import net from "node:net";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Generous: test files run in parallel, and a cold start on a busy machine takes many seconds.
+const START_TIMEOUT_MS = 60_000;
+
+/** A port nothing is listening on right now (fixed ranges collide between parallel test files). */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once("error", reject);
+    s.listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+/**
+ * Starts src/server.js in mock mode on free ports and waits until it answers.
+ * A server that doesn't start is killed, so a failure never leaves the test run hanging.
+ */
+export async function spawnServer(env = {}) {
+  const port = await freePort();
+  const previewPort = await freePort();
+  const child = spawn(process.execPath, ["src/server.js"], {
+    cwd: root,
+    env: { ...process.env, ANTHROPIC_API_KEY: "", CONJURE_MOCK: "1", PORT: String(port), PREVIEW_PORT: String(previewPort), ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let log = "";
+  child.stdout.on("data", (d) => (log += d));
+  child.stderr.on("data", (d) => (log += d));
+  const base = `http://127.0.0.1:${port}`;
+  const deadline = Date.now() + START_TIMEOUT_MS;
+  while (child.exitCode === null && Date.now() < deadline) {
+    try {
+      if ((await fetch(`${base}/healthz`, { signal: AbortSignal.timeout(2000) })).ok) {
+        return { base, preview: `http://127.0.0.1:${previewPort}`, log: () => log, stop: () => child.kill() };
+      }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  child.kill();
+  throw new Error(`server did not start:\n${log}`);
+}
