@@ -244,6 +244,34 @@ describe("monthly build allowance", () => {
   });
 });
 
+describe("monthly build allowance with runs in progress", () => {
+  let s, hub, carol;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "conjure-quota2-"));
+  before(async () => {
+    // One Free build left, on a server that allows three at once.
+    const store = await new AccessStore({ file: path.join(tmp, "data", "access.json"), ownerToken: TOKEN }).load();
+    const who = await store.userByCid({ cid: "cid_carol", username: "carol" });
+    for (let i = 0; i < 4; i++) await store.countBuild(who);
+    hub = await fakeCumulus();
+    s = await startServer({
+      CONJURE_ACCESS_TOKEN: TOKEN, CID_ISSUER: hub.url, CONJURE_BILLING_URL: hub.url, CONJURE_USER_CONCURRENCY: "3",
+      CONJURE_OUT: path.join(tmp, "out"), CONJURE_DATA: path.join(tmp, "data"), CONJURE_MOCK_DELAY: "150",
+    });
+    carol = await signIn(s.base, "carol");
+  });
+  after(() => {
+    s?.stop();
+    hub?.close();
+  });
+
+  test("the last build can't be spent several times at once", async () => {
+    assert.equal(await startDetached(s, carol, "a coin flipper"), 200);
+    assert.equal(await startDetached(s, carol, "a dice roller"), 402);
+    await settle(s, carol);
+    assert.equal((await status(s, carol)).plan.used, 5);
+  });
+});
+
 describe("plan lookup", () => {
   test("only an active, trialing or past-due Conjure subscription counts", () => {
     assert.equal(conjurePlanFrom({ products: [{ product: "conjure", plan: "conjure_pro", status: "active" }] }), "conjure_pro");

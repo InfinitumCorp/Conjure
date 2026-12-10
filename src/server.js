@@ -363,7 +363,8 @@ async function runJob(req, res, who, job, label, geo) {
   if (jobsOf(space).length >= plan.concurrent) {
     return res.writeHead(409).end(plan.concurrent === 1 ? "a run is already in progress" : `your ${plan.name} plan runs ${plan.concurrent} builds at once; one has to finish first`);
   }
-  if (access.buildsThisMonth(who) >= plan.builds) {
+  // Runs still in progress count too, or concurrent runs would all pass on the last build left.
+  if (access.buildsThisMonth(who) + jobsOf(space).length >= plan.builds) {
     return res.writeHead(402).end(`You've used all ${plan.builds} builds in the ${plan.name} plan this month. Upgrade under Plan for more.`);
   }
   if (jobs.size >= MAX_JOBS) return res.writeHead(503, { "retry-after": "30" }).end("Conjure is busy right now; try again in a minute");
