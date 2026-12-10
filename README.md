@@ -53,7 +53,7 @@ intent ──► PLAN ──► FORGE ──► VERIFY ──► DELIVER
 | Verify  | Deterministic checks: JS syntax (`node --check`, inline `<script>` blocks included), JSON validity, HTML structure (title, viewport, balanced scripts), CSS balance, every local `src`/`href`/`url()`/`import` pointing to a real file, and every planned file present. Generated code is never executed. | `src/verify.js` |
 | Repair  | Failed checks go back to Claude as the `finish` tool result, and it fixes them. | `src/engine.js` |
 | Deliver | Writes `conjure.json` (plan, verification results, token usage, cost estimate, timing, change history) and `transcript.jsonl` (every event of every run) next to the output. | `src/engine.js` |
-| Refine  | Applies a follow-up change to an existing deliverable through the same forge, verify and repair loop, and appends it to `conjure.json` history. | `src/engine.js` |
+| Refine  | Applies a follow-up change to an existing deliverable through the same forge, verify and repair loop, and appends it to `conjure.json` history. All or nothing: a refine that is cancelled or errors leaves the files as they were, and only one can run on a build at a time. | `src/engine.js` |
 
 Runs can be cancelled with Ctrl+C in the CLI or the **Stop** button in the UI; the in-flight API request is aborted and the transcript is still saved. In the web UI a run keeps going if the browser disconnects (for example a phone screen locks): the page shows it as in progress when you come back, and the result lands in History. Set `CONJURE_ABORT_ON_DISCONNECT=1` to cancel on disconnect instead. Cost estimates use list prices in `src/pricing.js`. Milestones are tracked in [MILESTONES.md](MILESTONES.md).
 

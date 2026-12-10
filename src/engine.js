@@ -387,8 +387,20 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
   }
 }
 
+/** The deliverable's own files as they are now; the returned function puts them back. */
+async function snapshot(workspace) {
+  const own = async () => (await workspace.list()).filter((f) => !RESERVED.has(f));
+  const saved = new Map();
+  for (const f of await own()) saved.set(f, await fs.readFile(workspace.resolve(f)));
+  return async () => {
+    for (const f of await own()) if (!saved.has(f)) await fs.rm(workspace.resolve(f), { force: true });
+    for (const [f, data] of saved) await fs.writeFile(workspace.resolve(f), data);
+  };
+}
+
 /**
- * Apply a follow-up change to an existing deliverable.
+ * Apply a follow-up change to an existing deliverable. All or nothing: a run that is cancelled
+ * or errors leaves the files as they were.
  * @param {object} opts
  * @param {string} opts.dir            the deliverable's folder (contains conjure.json)
  * @param {string} opts.change         what to change
@@ -408,8 +420,10 @@ export async function refine({ dir, change, provider, maxTurns = 30, maxRepairs 
     throw new ConjureError(`no conjure.json in ${dir}; refine works on folders Conjure created`);
   }
 
+  let restore = null;
   try {
     emit({ type: "phase", phase: "refine", workspace: workspace.root });
+    restore = await snapshot(workspace);
     const files = (await workspace.list()).filter((f) => !RESERVED.has(f));
     const priorChanges = (manifest.history ?? []).map((h) => `- ${h.change}`).join("\n") || "(none)";
     const firstMessage = `<intent>\n${manifest.intent}\n</intent>
@@ -435,9 +449,12 @@ ${change.trim()}
       history: [...(manifest.history ?? []), entry],
     };
     await workspace.write("conjure.json", JSON.stringify(updated, null, 2));
+    restore = null; // recorded: the change stands
     emit({ type: "done", manifest: updated, workspace: workspace.root, refinement: entry });
     return { ...updated, workspace: workspace.root, refinement: entry };
   } catch (err) {
+    // A failure to restore is logged in the transcript; the original error is the one to report.
+    await restore?.().catch((e) => emit({ type: "restore-failed", message: e.message }));
     emit({ type: err instanceof ConjureCancelled ? "cancelled" : "error", message: err.message });
     throw err;
   } finally {

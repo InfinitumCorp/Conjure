@@ -97,7 +97,7 @@ const STATIC = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png
   // Interface language (@infinitum/i18n): runtime and build-time catalogs, public, no model calls.
   "/i18n/i18n.js", "/i18n/i18n.css", "/i18n/start.js", "/i18n/catalogs.js"]);
 
-/** Runs in progress: id -> { id, space, by, controller, label, startedAt }. Each belongs to one account. */
+/** Runs in progress: id -> { id, space, by, controller, label, dir, startedAt }. Each belongs to one account. */
 const jobs = new Map();
 let jobSeq = 0;
 const jobsOf = (space) => [...jobs.values()].filter((j) => j.space === space);
@@ -355,7 +355,7 @@ async function planOf(req, who) {
 }
 
 /** Streams a run's events as server-sent events. Each run belongs to the account that started it. */
-async function runJob(req, res, who, job, label, geo) {
+async function runJob(req, res, who, job, label, geo, dir) {
   // Live only: no model, no run (never a demo build).
   if (!liveModelConfigured() && !mockMode()) return res.writeHead(503).end("no live model is configured on this server");
   const space = access.spaceFor(who);
@@ -367,10 +367,12 @@ async function runJob(req, res, who, job, label, geo) {
   if (access.buildsThisMonth(who) + jobsOf(space).length >= plan.builds) {
     return res.writeHead(402).end(`You've used all ${plan.builds} builds in the ${plan.name} plan this month. Upgrade under Plan for more.`);
   }
+  // Two runs editing one build would overwrite each other's files and history.
+  if (dir && jobsOf(space).some((j) => j.dir === dir)) return res.writeHead(409).end("this build is already being changed; wait for that run to finish");
   if (jobs.size >= MAX_JOBS) return res.writeHead(503, { "retry-after": "30" }).end("Conjure is busy right now; try again in a minute");
   const controller = new AbortController();
   const id = `run_${(++jobSeq).toString(36)}_${Date.now().toString(36)}`;
-  jobs.set(id, { id, space, by: who.name, controller, label, startedAt: new Date().toISOString() });
+  jobs.set(id, { id, space, by: who.name, controller, label, dir, startedAt: new Date().toISOString() });
   let finished = false;
   // A dropped connection (phone screen locked, tab closed) does not cancel the run by default:
   // the result lands in history, and Stop / POST /api/cancel still cancels it.
@@ -768,7 +770,7 @@ const server = http.createServer(guarded(async (req, res) => {
       return res.writeHead(400).end("change must be a non-empty string under 4000 chars");
     }
     return runJob(req, res, who, (provider, signal, onEvent) =>
-      refine({ dir, change: payload.change, provider, signal, onEvent }), `refine ${payload.dir}: ${payload.change.slice(0, 100)}`, geoAnnotation(req, payload, payload.change));
+      refine({ dir, change: payload.change, provider, signal, onEvent }), `refine ${payload.dir}: ${payload.change.slice(0, 100)}`, geoAnnotation(req, payload, payload.change), dir);
   }
   res.writeHead(404).end("not found");
 }));
