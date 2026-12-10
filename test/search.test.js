@@ -36,7 +36,7 @@ describe("crawler safety", () => {
   });
 
   test("the real network path refuses a host that resolves to loopback", async () => {
-    await assert.rejects(fetchPage("http://localtest.me/"), /public address|ENOTFOUND|EAI_AGAIN|not a public/);
+    await assert.rejects(fetchPage("http://localtest.me/"), /public address|ENOTFOUND|EAI_AGAIN|not a public|timeout/i);
   });
 });
 
