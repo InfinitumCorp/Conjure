@@ -38,8 +38,15 @@ function checkHtml(src) {
 
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#|$)/i; // http:, data:, mailto:, //cdn, #anchor, empty
 
-/** Local references in an HTML file: src/href attributes plus url(...) in inline styles. */
-function htmlRefs(src) {
+/**
+ * The page's markup: HTML comments removed and script bodies emptied. Links written inside a
+ * script string ('<a href="' + url + '">') or commented out aren't references to files.
+ */
+const markupOnly = (src) => src.replace(/<!--[\s\S]*?-->|(<script\b[^>]*>)[\s\S]*?<\/script>/gi, (_m, open) => (open ? `${open}</script>` : ""));
+
+/** Local references in an HTML file: src/href attributes. */
+function htmlRefs(html) {
+  const src = markupOnly(html);
   const refs = [];
   const attr = /<(?:script|link|img|a|source|iframe|audio|video|track|embed|use|image)\b[^>]*?\s(?:src|href|xlink:href)\s*=\s*(["'])(.*?)\1/gi;
   let m;
@@ -106,10 +113,12 @@ function checkCss(src) {
 
 function extractInlineScripts(src) {
   const scripts = [];
-  const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  // Comments are matched too, so a commented-out script is skipped.
+  const re = /<!--[\s\S]*?-->|<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
   let m;
   while ((m = re.exec(src))) {
     const attrs = m[1];
+    if (attrs === undefined) continue;
     if (/(?:^|\s)src\s*=/i.test(attrs)) continue;
     // The type attribute may be quoted or not; data blocks (importmap, JSON, templates) aren't JavaScript.
     const type = /(?:^|\s)type\s*=\s*["']?\s*([^"'\s>]*)/i.exec(attrs)?.[1].toLowerCase() ?? "";
