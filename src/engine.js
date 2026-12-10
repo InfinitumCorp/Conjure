@@ -243,6 +243,7 @@ async function forge({ provider, workspace, expected, firstMessage, maxTurns, ma
         switch (tu.name) {
           case "write_file": {
             const rel = await workspace.write(tu.input.path, tu.input.contents);
+            report = null; // the last checks no longer describe the files
             emit({ type: "file", path: rel, bytes: Buffer.byteLength(tu.input.contents) });
             results.push({ type: "tool_result", tool_use_id: tu.id, content: `wrote ${rel}` });
             break;
@@ -288,7 +289,11 @@ async function forge({ provider, workspace, expected, firstMessage, maxTurns, ma
     messages.push({ role: "user", content: results });
   }
 
-  if (!report) report = await verifyWorkspace(workspace, expected);
+  // Out of turns, or files written after the last checks: report on what is actually delivered.
+  if (!report) {
+    report = await verifyWorkspace(workspace, expected);
+    emit({ type: "verify", report });
+  }
   return { report, summary, repairs };
 }
 
