@@ -6,6 +6,8 @@
 // that translation so the vendored code stays byte-identical to Nexus.
 
 import { AiError } from "./vendor/ai.ts";
+import { sendWithRetry } from "../retry.js";
+import { withTimeout } from "../deadline.js";
 
 const TIMEOUT_MS = Number(process.env.CONJURE_LLM_TIMEOUT_MS || 600_000);
 
@@ -25,10 +27,10 @@ function neutralToBlocks(m) {
  * A minimal AiRouter over any Anthropic Messages endpoint behind `fetchImpl`.
  * Consecutive tool results are merged into one user message, as the Messages API expects.
  */
-export function anthropicRouter({ apiKey, model, fetchImpl, maxTokens = 3000 } = {}) {
+export function anthropicRouter({ apiKey, model, fetchImpl, maxTokens = 3000, retryBaseMs } = {}) {
   const doFetch = fetchImpl ?? globalThis.fetch;
   return {
-    async chat({ system = "", messages = [], tools = [], maxTokens: mt }) {
+    async chat({ system = "", messages = [], tools = [], maxTokens: mt, signal }) {
       // Coalesce runs of "tool" turns so roles stay strictly alternating.
       const wire = [];
       for (const m of messages) {
@@ -40,7 +42,7 @@ export function anthropicRouter({ apiKey, model, fetchImpl, maxTokens = 3000 } =
       }
       let res;
       try {
-        res = await doFetch("https://api.anthropic.com/v1/messages", {
+        const send = () => doFetch("https://api.anthropic.com/v1/messages", {
           method: "POST",
           headers: { "content-type": "application/json", ...(apiKey ? { "x-api-key": apiKey } : {}), "anthropic-version": "2023-06-01" },
           body: JSON.stringify({
@@ -50,10 +52,13 @@ export function anthropicRouter({ apiKey, model, fetchImpl, maxTokens = 3000 } =
             ...(tools.length ? { tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })) } : {}),
             messages: wire.map((m) => (Array.isArray(m.content) ? m : { ...m, content: [{ type: "text", text: String(m.content) }] })),
           }),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
+          signal: withTimeout(signal, TIMEOUT_MS),
         });
+        // A translator passed as fetchImpl retries its own server calls.
+        res = fetchImpl ? await send() : await sendWithRetry(send, { baseMs: retryBaseMs });
       } catch (err) {
-        throw new AiError(`the model did not answer (${err?.cause?.code || err?.name === "TimeoutError" ? "timed out" : err?.message || "network error"})`);
+        const why = err?.name === "TimeoutError" ? "timed out" : err?.cause?.code || err?.message || "network error";
+        throw new AiError(`the model did not answer (${why})`);
       }
       if (!res.ok) {
         const body = await res.json().catch(() => null);
@@ -80,6 +85,7 @@ export function claudeComplete(llm = {}) {
       system,
       messages: [{ role: "user", content: user }],
       maxTokens: opts?.maxTokens,
+      signal: opts?.signal,
     });
     return reply.text;
   };

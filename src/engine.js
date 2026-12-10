@@ -110,6 +110,12 @@ const TOOLS = [
 
 const RESERVED = new Set(["conjure.json", "transcript.jsonl"]);
 
+/** True when a model-supplied path lands on a reserved file, however it is spelled. */
+const isReserved = (p) => RESERVED.has(path.posix.normalize(p.replace(/\\/g, "/")).replace(/[. ]+$/, "").toLowerCase());
+
+// File system errors a model can cause with a bad path (reading a folder, writing under a file).
+const BAD_PATH = new Set(["ENOENT", "EISDIR", "ENOTDIR", "EEXIST", "ENAMETOOLONG", "EINVAL", "ERR_INVALID_ARG_VALUE"]);
+
 // Hand-rolled validation: eager input streaming means the server does not
 // validate tool inputs, so the client must before running anything.
 function validateInput(name, input) {
@@ -117,7 +123,7 @@ function validateInput(name, input) {
   const str = (k) => typeof input[k] === "string" && input[k].length > 0;
   if (name === "write_file") {
     if (!(str("path") && typeof input.contents === "string")) return "write_file needs path and contents strings";
-    if (RESERVED.has(input.path.replace(/^\.\//, ""))) return `${input.path} is reserved for Conjure`;
+    if (isReserved(input.path)) return `${input.path} is reserved for Conjure`;
     return null;
   }
   if (name === "read_file") return str("path") ? null : "read_file needs a path string";
@@ -237,6 +243,7 @@ async function forge({ provider, workspace, expected, firstMessage, maxTurns, ma
         switch (tu.name) {
           case "write_file": {
             const rel = await workspace.write(tu.input.path, tu.input.contents);
+            report = null; // the last checks no longer describe the files
             emit({ type: "file", path: rel, bytes: Buffer.byteLength(tu.input.contents) });
             results.push({ type: "tool_result", tool_use_id: tu.id, content: `wrote ${rel}` });
             break;
@@ -274,14 +281,19 @@ async function forge({ provider, workspace, expected, firstMessage, maxTurns, ma
           }
         }
       } catch (err) {
-        if (!(err instanceof WorkspaceError) && err.code !== "ENOENT") throw err;
-        results.push({ type: "tool_result", tool_use_id: tu.id, is_error: true, content: err.message });
+        if (!(err instanceof WorkspaceError) && !BAD_PATH.has(err.code)) throw err;
+        // Told to the model so it can fix the path, without the server's own directory names.
+        results.push({ type: "tool_result", tool_use_id: tu.id, is_error: true, content: err.message.split(workspace.root + path.sep).join("") });
       }
     }
     messages.push({ role: "user", content: results });
   }
 
-  if (!report) report = await verifyWorkspace(workspace, expected);
+  // Out of turns, or files written after the last checks: report on what is actually delivered.
+  if (!report) {
+    report = await verifyWorkspace(workspace, expected);
+    emit({ type: "verify", report });
+  }
   return { report, summary, repairs };
 }
 
@@ -380,8 +392,20 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
   }
 }
 
+/** The deliverable's own files as they are now; the returned function puts them back. */
+async function snapshot(workspace) {
+  const own = async () => (await workspace.list()).filter((f) => !RESERVED.has(f));
+  const saved = new Map();
+  for (const f of await own()) saved.set(f, await fs.readFile(workspace.resolve(f)));
+  return async () => {
+    for (const f of await own()) if (!saved.has(f)) await fs.rm(workspace.resolve(f), { force: true });
+    for (const [f, data] of saved) await fs.writeFile(workspace.resolve(f), data);
+  };
+}
+
 /**
- * Apply a follow-up change to an existing deliverable.
+ * Apply a follow-up change to an existing deliverable. All or nothing: a run that is cancelled
+ * or errors leaves the files as they were.
  * @param {object} opts
  * @param {string} opts.dir            the deliverable's folder (contains conjure.json)
  * @param {string} opts.change         what to change
@@ -401,8 +425,10 @@ export async function refine({ dir, change, provider, maxTurns = 30, maxRepairs 
     throw new ConjureError(`no conjure.json in ${dir}; refine works on folders Conjure created`);
   }
 
+  let restore = null;
   try {
     emit({ type: "phase", phase: "refine", workspace: workspace.root });
+    restore = await snapshot(workspace);
     const files = (await workspace.list()).filter((f) => !RESERVED.has(f));
     const priorChanges = (manifest.history ?? []).map((h) => `- ${h.change}`).join("\n") || "(none)";
     const firstMessage = `<intent>\n${manifest.intent}\n</intent>
@@ -428,9 +454,12 @@ ${change.trim()}
       history: [...(manifest.history ?? []), entry],
     };
     await workspace.write("conjure.json", JSON.stringify(updated, null, 2));
+    restore = null; // recorded: the change stands
     emit({ type: "done", manifest: updated, workspace: workspace.root, refinement: entry });
     return { ...updated, workspace: workspace.root, refinement: entry };
   } catch (err) {
+    // A failure to restore is logged in the transcript; the original error is the one to report.
+    await restore?.().catch((e) => emit({ type: "restore-failed", message: e.message }));
     emit({ type: err instanceof ConjureCancelled ? "cancelled" : "error", message: err.message });
     throw err;
   } finally {

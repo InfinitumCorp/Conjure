@@ -8,6 +8,7 @@
 // Tokens are stored as SHA-256 hashes; the plain token is shown once when created.
 import crypto from "node:crypto";
 import { isOwner } from "./cid.js";
+import { writeAtomic } from "./atomic-write.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -39,16 +40,27 @@ export class AccessStore {
 
   async load() {
     await fs.mkdir(path.dirname(this.file), { recursive: true });
+    let text;
     try {
-      this.data = { products: [], users: [], ...JSON.parse(await fs.readFile(this.file, "utf8")) };
-    } catch {}
+      text = await fs.readFile(this.file, "utf8");
+    } catch (err) {
+      // No file yet is a fresh server. Any other failure must not look like one:
+      // the next save would overwrite every account and product key.
+      if (err.code === "ENOENT") return this;
+      throw err;
+    }
+    try {
+      this.data = { products: [], users: [], ...JSON.parse(text) };
+    } catch (err) {
+      const aside = `${this.file}.corrupt-${Date.now()}`;
+      await fs.rename(this.file, aside);
+      console.error(`${this.file} is not valid JSON (${err.message}); kept a copy at ${aside} and started empty`);
+    }
     return this;
   }
 
   async save() {
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
-    await fs.rename(tmp, this.file);
+    await writeAtomic(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 });
   }
 
   get enabled() {

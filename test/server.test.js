@@ -1,8 +1,8 @@
 // Integration tests for the web server: sign-in, request checks, headers, previews
 // and runs that outlive their connection. Each suite starts a real server process.
+import { spawnServer } from "./helpers.mjs";
 import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,29 +10,11 @@ import { fileURLToPath } from "node:url";
 import http from "node:http";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-let nextPort = 47000 + Math.floor(Math.random() * 1000) * 2;
 
 async function startServer(extraEnv = {}) {
-  const port = nextPort;
-  nextPort += 2;
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "conjure-srv-"));
-  const child = spawn(process.execPath, ["src/server.js"], {
-    cwd: root,
-    env: { ...process.env, ANTHROPIC_API_KEY: "", CONJURE_MOCK: "1", PORT: String(port), PREVIEW_PORT: String(port + 1), CONJURE_OUT: out, CONJURE_DATA: path.join(out, "..", path.basename(out) + "-data"), ...extraEnv },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let log = "";
-  child.stdout.on("data", (d) => (log += d));
-  child.stderr.on("data", (d) => (log += d));
-  const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`${base}/healthz`)).ok) break;
-    } catch {}
-    await new Promise((r) => setTimeout(r, 50));
-    if (i === 99) throw new Error(`server did not start:\n${log}`);
-  }
-  return { base, preview: `http://127.0.0.1:${port + 1}`, out, stop: () => child.kill() };
+  const s = await spawnServer({ CONJURE_OUT: out, CONJURE_DATA: path.join(out, "..", path.basename(out) + "-data"), ...extraEnv });
+  return { ...s, out };
 }
 
 const TOKEN = "test-token-abc123";

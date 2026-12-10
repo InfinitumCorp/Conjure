@@ -93,7 +93,8 @@ export function allowedUrl(raw) {
   return u;
 }
 
-function getOnce(u, signal) {
+/** One request, no redirects. Callers check the URL with allowedUrl first (exported for tests). */
+export function getOnce(u, signal) {
   return new Promise((resolve, reject) => {
     const lib = u.protocol === "https:" ? https : http;
     const req = lib.request(u, {
@@ -105,7 +106,12 @@ function getOnce(u, signal) {
       const status = res.statusCode ?? 0;
       if (status >= 300 && status < 400 && res.headers.location) {
         res.resume();
-        return resolve({ redirect: new URL(res.headers.location, u).toString() });
+        // Thrown here, a bad Location header would be uncaught and take the server down.
+        try {
+          return resolve({ redirect: new URL(res.headers.location, u).toString() });
+        } catch {
+          return reject(new Error("bad redirect"));
+        }
       }
       const type = String(res.headers["content-type"] || "");
       if (status >= 400) {
@@ -123,12 +129,15 @@ function getOnce(u, signal) {
       stream.on("data", (c) => {
         size += c.length;
         if (size > MAX_BYTES) {
+          stream.destroy();
           req.destroy();
           resolve({ body: Buffer.concat(chunks).toString("utf8"), type, truncated: true });
         } else chunks.push(c);
       });
       stream.on("end", () => resolve({ body: Buffer.concat(chunks).toString("utf8"), type }));
       stream.on("error", reject);
+      // pipe() doesn't pass a dropped connection on to the decompressor.
+      if (stream !== res) res.on("error", reject);
     });
     req.on("error", reject);
     req.end();
@@ -169,20 +178,78 @@ export function decodeEntities(s) {
   });
 }
 
+// The helpers below make one pass each. The obvious regexes (<!--[\s\S]*?-->, <script[\s\S]*?</script>,
+// <[^>]+>) rescan the rest of the page from every unclosed "<", so a hostile 2 MB page could
+// keep the server busy for many minutes.
+
+/** Replaces each <!-- comment --> with a space. An unclosed one is left as it is. */
+function stripComments(html) {
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const open = html.indexOf("<!--", from);
+    const close = open < 0 ? -1 : html.indexOf("-->", open + 4);
+    if (close < 0) return out + html.slice(from);
+    out += html.slice(from, open) + " ";
+    from = close + 3;
+  }
+}
+
+/** Applies tag regexes only up to the last ">": past it nothing can match, but each "<" would be tried. */
+function withinTags(html, apply) {
+  const end = html.lastIndexOf(">") + 1;
+  return apply(html.slice(0, end)) + html.slice(end);
+}
+
+/**
+ * Each <tag…</tag> block for the given tags, in order, without overlaps. With `wholeTag`, the
+ * opening tag must end in ">" before the closer, and `inner` is what lies between them.
+ */
+function* blocks(html, tags, { wholeTag = false } = {}) {
+  const open = new RegExp(`<(${tags})\\b`, "gi");
+  const unclosed = new Set(); // no closer further on means none for any later opener either
+  let m;
+  while ((m = open.exec(html))) {
+    const tag = m[1].toLowerCase();
+    if (unclosed.has(tag)) continue;
+    const gt = wholeTag ? html.indexOf(">", open.lastIndex) : -1;
+    const close = new RegExp(`</${tag}>`, "gi");
+    close.lastIndex = wholeTag ? gt + 1 : open.lastIndex;
+    const c = wholeTag && gt < 0 ? null : close.exec(html);
+    if (!c) {
+      unclosed.add(tag);
+      continue;
+    }
+    yield { start: m.index, end: close.lastIndex, inner: wholeTag ? html.slice(gt + 1, c.index) : "" };
+    open.lastIndex = close.lastIndex;
+  }
+}
+
+function stripBlocks(html, tags) {
+  let out = "";
+  let from = 0;
+  for (const b of blocks(html, tags)) {
+    out += html.slice(from, b.start) + " ";
+    from = b.end;
+  }
+  return out + html.slice(from);
+}
+
+const firstBlock = (html, tags) => blocks(html, tags, { wholeTag: true }).next().value?.inner;
+
 /** Readable text from HTML: the main article when there is one, without scripts, menus or footers. */
 export function extractText(html) {
-  const title = decodeEntities((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? "").replace(/\s+/g, " ").trim());
-  let body = html
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<(script|style|noscript|template|svg|iframe|form|button|select)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<(nav|header|footer|aside)\b[\s\S]*?<\/\1>/gi, " ");
-  const main = /<(article|main)\b[^>]*>([\s\S]*?)<\/\1>/i.exec(body)?.[2];
-  if (main && main.replace(/<[^>]+>/g, "").trim().length > 400) body = main;
+  const title = decodeEntities((firstBlock(html, "title") ?? "").replace(/\s+/g, " ").trim());
+  let body = stripBlocks(stripBlocks(stripComments(html), "script|style|noscript|template|svg|iframe|form|button|select"), "nav|header|footer|aside");
+  const main = firstBlock(body, "article|main");
+  if (main && withinTags(main, (h) => h.replace(/<[^>]+>/g, "")).trim().length > 400) body = main;
   const text = decodeEntities(
-    body
-      .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/blockquote)\b[^>]*>/gi, "\n")
-      .replace(/<li\b[^>]*>/gi, "\n• ")
-      .replace(/<[^>]+>/g, " "),
+    withinTags(body, (h) =>
+      h
+        .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section|\/article|\/blockquote)\b[^>]*>/gi, "\n")
+        .replace(/<li\b[^>]*>/gi, "\n• ")
+        .replace(/<[^>]+>/g, " "),
+    ),
   )
     .replace(/[ \t\f\v\r]+/g, " ")
     .replace(/ *\n */g, "\n")

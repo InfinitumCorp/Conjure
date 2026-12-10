@@ -39,6 +39,8 @@ export class CircuitBreaker {
     return false;
   }
   success() { this.count = 0; this.openedAt = null; this.probing = false; }
+  /** The request ended without saying anything about the server (the caller cancelled it). */
+  release() { this.probing = false; }
   failure() {
     this.probing = false;
     if (++this.count >= this.threshold) this.openedAt = this.now();
@@ -84,8 +86,17 @@ export class EndpointPool {
       const breaker = this.breakers.get(url);
       if (!breaker.allow()) continue;
       tried++;
+      // An aborted request must always give back the half-open probe, or the server is never
+      // tried again. A timeout counts against the server; a cancel doesn't.
+      const abandon = () => {
+        if (init.signal.reason?.name === 'TimeoutError') breaker.failure();
+        else breaker.release();
+      };
       for (let attempt = 0; attempt <= this.retries; attempt++) {
-        if (init.signal?.aborted) throw init.signal.reason ?? new Error('aborted');
+        if (init.signal?.aborted) {
+          abandon();
+          throw init.signal.reason ?? new Error('aborted');
+        }
         try {
           const res = await fetchImpl(`${url}${path}`, init);
           if (!RETRYABLE_STATUS.has(res.status)) {
@@ -99,7 +110,10 @@ export class EndpointPool {
             continue;
           }
         } catch (err) {
-          if (init.signal?.aborted) throw err;
+          if (init.signal?.aborted) {
+            abandon();
+            throw err;
+          }
           lastErr = err;
           lastRes = null;
           if (attempt < this.retries) {

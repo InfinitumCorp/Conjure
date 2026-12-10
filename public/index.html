@@ -196,14 +196,17 @@ function line(text, cls) { textEl = null; const d = document.createElement("div"
 function stream(text) { if (!textEl) { textEl = document.createElement("span"); textEl.className = "dim"; log.appendChild(textEl); } textEl.textContent += text; log.scrollTop = log.scrollHeight; }
 const money = (c) => (c == null ? "" : `~$${c.toFixed(4)}`);
 
+// A file name may hold "#", "?" or "%", which would cut the URL short.
+const urlPath = (f) => f.split("/").map(encodeURIComponent).join("/");
+
 function show(dir, m) {
   const files = m.files || [];
   const entry = files.includes("index.html") ? "index.html" : files[0];
   const ok = m.verification?.ok ?? m.ok;
   $("what").textContent = `${m.plan?.name ?? m.name ?? dir} · ${ok ? "verified" : "checks failing"}`;
   $("links").innerHTML = "";
-  for (const f of files) { const a = document.createElement("a"); a.href = `${previewOrigin}/${encodeURIComponent(dir)}/${f}`; a.target = "_blank"; a.rel = "noopener"; a.textContent = f; $("links").append(a, " "); }
-  $("preview").src = entry ? `${previewOrigin}/${encodeURIComponent(dir)}/${entry}?t=${Date.now()}` : "about:blank";
+  for (const f of files) { const a = document.createElement("a"); a.href = `${previewOrigin}/${encodeURIComponent(dir)}/${urlPath(f)}`; a.target = "_blank"; a.rel = "noopener"; a.textContent = f; $("links").append(a, " "); }
+  $("preview").src = entry ? `${previewOrigin}/${encodeURIComponent(dir)}/${urlPath(entry)}?t=${Date.now()}` : "about:blank";
 }
 
 function select(item) {

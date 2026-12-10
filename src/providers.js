@@ -2,6 +2,7 @@
 // so the engine never needs to know which one it is talking to.
 import Anthropic from "@anthropic-ai/sdk";
 import { authHeaders } from "./llm-auth.js";
+import { withTimeout } from "./deadline.js";
 import { sharedGoogle, GoogleUnavailable } from "./google-ai.js";
 import { sharedCustom, orderProviders } from "./llm-custom.js";
 
@@ -165,6 +166,15 @@ import { parseUrls, poolFor, redactMessages } from "./resilience.js";
  */
 export const OPEN_WEIGHTS_DEFAULT_MODEL = "qwen3:8b";
 
+/** A model server that failed or couldn't be reached. The message is meant for the person building. */
+export class ModelServerError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = "ModelServerError";
+    this.status = status;
+  }
+}
+
 export class OpenWeightsProvider {
   /** @param {object} [o] */
   constructor({ baseUrl, model, apiKey, fetchImpl = fetch, timeoutMs = 600_000, google, custom, next } = {}) {
@@ -200,7 +210,9 @@ export class OpenWeightsProvider {
     this.fetchImpl = fetchImpl;
     this.timeoutMs = timeoutMs;
     this.openModel = this.model;
-    if (this.chain.length && !(model || env.CONJURE_OPEN_WEIGHTS_MODEL)) this.model = "gemini-auto";
+    if (this.chain.length && !(model || env.CONJURE_OPEN_WEIGHTS_MODEL)) {
+      this.model = this.chain[0].name === "google" ? "gemini-auto" : `${this.chain[0].name}-auto`;
+    }
   }
 
   /**
@@ -268,22 +280,33 @@ export class OpenWeightsProvider {
         // Fall through: next provider in the chain.
         if (!this.ownServer) {
           if (this.next) return this.next.turn({ system, messages, tools, jsonSchema, onText, phase, signal });
-          throw Object.assign(new Error(last.message), { status: 503 });
+          throw new ModelServerError(last.message, 503);
         }
       }
     }
     if (!out) {
-      const res = await this.fetch("/chat/completions", {
-        method: "POST",
-        // The VM's own Yandex token only goes to the shared model server (CONJURE_LLM_URL).
-        headers: { "content-type": "application/json", ...(await authHeaders(this.apiKey, { vm: this.viaGateway })), ...this.extraHeaders },
-        body: JSON.stringify(body),
-        signal: signal ?? AbortSignal.timeout(this.timeoutMs),
-      });
+      // The VM's own Yandex token only goes to the shared model server (CONJURE_LLM_URL).
+      const headers = { "content-type": "application/json", ...(await authHeaders(this.apiKey, { vm: this.viaGateway })), ...this.extraHeaders };
+      let res;
+      try {
+        res = await this.fetch("/chat/completions", { method: "POST", headers, body: JSON.stringify(body), signal: withTimeout(signal, this.timeoutMs) });
+        if (res.ok) out = await res.json();
+      } catch (err) {
+        if (signal?.aborted) throw err;
+        // The cause can name internal addresses, so it goes to the log and not into the message.
+        console.error(`model server: ${err?.cause?.message || err?.message}`);
+        const why = err?.name === "TimeoutError" ? "did not answer in time" : err instanceof SyntaxError ? "sent a reply that wasn't JSON" : "could not be reached";
+        throw new ModelServerError(`The model server ${why}. Try again shortly.`, 503);
+      }
       if (!res.ok) throw await openWeightsFailure(res);
-      out = await res.json();
     }
-    const msg = out.choices?.[0]?.message ?? {};
+    const msg = out?.choices?.[0]?.message;
+    // Some gateways answer 200 with only an error. Taken as an empty turn, the build would
+    // carry on with no files and report that its checks failed.
+    if (!msg) {
+      const said = typeof out?.error?.message === "string" ? out.error.message.slice(0, 300) : "";
+      throw new ModelServerError(said || "The model server sent an empty reply. Try again shortly.", 502);
+    }
     // Some servers inline the model's thinking; the engine only wants the answer.
     let text = String(msg.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
     // Some servers don't parse the model's own tool-call format (Qwen/Hermes <tool_call> tags)
@@ -354,7 +377,8 @@ function lenientJson(s) {
 /** The model server's own error message, so a used-up allowance reads as such. */
 async function openWeightsFailure(res) {
   const body = await res.json().catch(() => null);
-  return Object.assign(new Error(body?.error?.message || `Model server error ${res.status}`), { status: res.status });
+  const said = typeof body?.error?.message === "string" ? body.error.message.slice(0, 300) : "";
+  return new ModelServerError(said || `Model server error ${res.status}`, res.status);
 }
 
 /** Anthropic messages (system + text/tool_use/tool_result blocks) → OpenAI chat messages. */

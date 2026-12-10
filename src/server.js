@@ -9,11 +9,12 @@ import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { conjure, refine, ConjureError, ConjureCancelled } from "./engine.js";
 import { makeProvider, liveModelConfigured, mockMode, DEFAULT_OUT } from "./config.js";
+import { ModelServerError } from "./providers.js";
 import { zipDeliverable } from "./zip.js";
 import { cidConfig, startSignIn, finishSignIn, clearPending } from "./cid.js";
 import { AccessStore, KNOWN_PRODUCTS } from "./access.js";
 import { PlanLookup } from "./plans.js";
-import { PredictionService, publicView } from "./predict/service.js";
+import { PredictionService, publicView, modelSetup } from "./predict/service.js";
 import { SearchService } from "./search/index.js";
 import { modelUsage } from "./predict/openai.js";
 import { GuessGuard, clientIp } from "./guard.js";
@@ -97,7 +98,7 @@ const STATIC = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png
   // Interface language (@infinitum/i18n): runtime and build-time catalogs, public, no model calls.
   "/i18n/i18n.js", "/i18n/i18n.css", "/i18n/start.js", "/i18n/catalogs.js"]);
 
-/** Runs in progress: id -> { id, space, by, controller, label, startedAt }. Each belongs to one account. */
+/** Runs in progress: id -> { id, space, by, controller, label, dir, startedAt }. Each belongs to one account. */
 const jobs = new Map();
 let jobSeq = 0;
 const jobsOf = (space) => [...jobs.values()].filter((j) => j.space === space);
@@ -120,14 +121,40 @@ async function serveFile(res, file) {
   }
 }
 
+/** The request body as a JSON object. Throws SyntaxError for anything else, so callers answer 400. */
 async function readJson(req, limit = 16 * 1024) {
-  let body = "";
+  const chunks = [];
+  let bytes = 0;
   for await (const chunk of req) {
-    body += chunk;
-    if (body.length > limit) throw new Error("body too large");
+    bytes += chunk.length;
+    if (bytes > limit) throw new SyntaxError("body too large");
+    chunks.push(chunk);
   }
-  return JSON.parse(body);
+  // Decoded in one piece: a character split across two chunks would otherwise be garbled.
+  const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new SyntaxError("body must be a JSON object");
+  return body;
 }
+
+/** The request's URL, or null when the request line can't be parsed ("//", "http://["). */
+function requestUrl(req) {
+  try {
+    return new URL(req.url, "http://localhost");
+  } catch {
+    return null;
+  }
+}
+
+/** A request handler that can't take the process down: an error answers 500 instead. */
+const guarded = (handler) => async (req, res) => {
+  try {
+    await handler(req, res);
+  } catch (err) {
+    console.error(err);
+    if (res.headersSent) return res.destroy();
+    res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: "unexpected error" }));
+  }
+};
 
 // --- Access control (only when CONJURE_ACCESS_TOKEN is set; otherwise local and open) ---
 const COOKIE = "conjure_session";
@@ -317,7 +344,7 @@ function friendly(err) {
   if (err instanceof Anthropic.AuthenticationError) return "Authentication failed - check ANTHROPIC_API_KEY in .env, or use offline mode.";
   if (err instanceof Anthropic.RateLimitError) return "Rate limited by the API - try again shortly.";
   if (err instanceof Anthropic.APIError) return `API error ${err.status}: ${err.message}`;
-  if (err instanceof ConjureError) return err.message;
+  if (err instanceof ConjureError || err instanceof ModelServerError) return err.message;
   console.error(err);
   return "unexpected error";
 }
@@ -329,7 +356,7 @@ async function planOf(req, who) {
 }
 
 /** Streams a run's events as server-sent events. Each run belongs to the account that started it. */
-async function runJob(req, res, who, job, label, geo) {
+async function runJob(req, res, who, job, label, geo, dir) {
   // Live only: no model, no run (never a demo build).
   if (!liveModelConfigured() && !mockMode()) return res.writeHead(503).end("no live model is configured on this server");
   const space = access.spaceFor(who);
@@ -337,13 +364,16 @@ async function runJob(req, res, who, job, label, geo) {
   if (jobsOf(space).length >= plan.concurrent) {
     return res.writeHead(409).end(plan.concurrent === 1 ? "a run is already in progress" : `your ${plan.name} plan runs ${plan.concurrent} builds at once; one has to finish first`);
   }
-  if (access.buildsThisMonth(who) >= plan.builds) {
+  // Runs still in progress count too, or concurrent runs would all pass on the last build left.
+  if (access.buildsThisMonth(who) + jobsOf(space).length >= plan.builds) {
     return res.writeHead(402).end(`You've used all ${plan.builds} builds in the ${plan.name} plan this month. Upgrade under Plan for more.`);
   }
+  // Two runs editing one build would overwrite each other's files and history.
+  if (dir && jobsOf(space).some((j) => j.dir === dir)) return res.writeHead(409).end("this build is already being changed; wait for that run to finish");
   if (jobs.size >= MAX_JOBS) return res.writeHead(503, { "retry-after": "30" }).end("Conjure is busy right now; try again in a minute");
   const controller = new AbortController();
   const id = `run_${(++jobSeq).toString(36)}_${Date.now().toString(36)}`;
-  jobs.set(id, { id, space, by: who.name, controller, label, startedAt: new Date().toISOString() });
+  jobs.set(id, { id, space, by: who.name, controller, label, dir, startedAt: new Date().toISOString() });
   let finished = false;
   // A dropped connection (phone screen locked, tab closed) does not cancel the run by default:
   // the result lands in history, and Stop / POST /api/cancel still cancels it.
@@ -353,9 +383,8 @@ async function runJob(req, res, who, job, label, geo) {
 
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
   const send = (e) => !res.writableEnded && res.write(`data: ${JSON.stringify(e)}\n\n`);
-  const provider = makeProvider({ delayMs: MOCK_DELAY });
-  send({ type: "start", id, provider: provider.name, model: provider.model });
-  if (geo) send({ type: "geo", country: geo.country, categories: geo.categories, route: geo.route });
+  // A model can think for minutes without sending anything; proxies close a silent stream.
+  const ping = setInterval(() => !res.writableEnded && res.write(": ping\n\n"), 15000);
 
   const onEvent = (e) => {
     if (e.type === "error") return; // reported below with a friendly message
@@ -367,12 +396,17 @@ async function runJob(req, res, who, job, label, geo) {
     else send(e);
   };
   try {
+    // Inside the try: if this throws, the job slot must still be freed.
+    const provider = makeProvider({ delayMs: MOCK_DELAY });
+    send({ type: "start", id, provider: provider.name, model: provider.model });
+    if (geo) send({ type: "geo", country: geo.country, categories: geo.categories, route: geo.route });
     await job(provider, controller.signal, onEvent);
   } catch (err) {
     const message = friendly(err);
     if (message) send({ type: "error", message });
   } finally {
     finished = true;
+    clearInterval(ping);
     jobs.delete(id);
     res.end();
   }
@@ -404,15 +438,15 @@ function streamPrediction(req, res, rec, full) {
   req.on("close", finish);
 }
 
-// Searches per product per day (UTC), kept in memory: a restart resets the count.
+// Searches and interviews per product per day (UTC), kept in memory: a restart resets the count.
 const SEARCH_DAILY_LIMIT = Math.max(1, Number(process.env.CONJURE_SEARCH_DAILY_LIMIT) || 1000);
-const searchCounts = new Map();
-function countSearch(product) {
+const dailyCounts = new Map();
+function countToday(kind, product) {
   const day = new Date().toISOString().slice(0, 10);
-  for (const k of searchCounts.keys()) if (!k.startsWith(day)) searchCounts.delete(k);
-  const key = `${day}:${product}`;
-  const n = (searchCounts.get(key) ?? 0) + 1;
-  searchCounts.set(key, n);
+  for (const k of dailyCounts.keys()) if (!k.startsWith(day)) dailyCounts.delete(k);
+  const key = `${day}:${kind}:${product}`;
+  const n = (dailyCounts.get(key) ?? 0) + 1;
+  dailyCounts.set(key, n);
   return n;
 }
 
@@ -427,7 +461,7 @@ async function handleSearch(req, res, url, who, product) {
   const query = typeof body?.query === "string" ? body.query.trim() : "";
   if (query.length < 3 || query.length > 1000) return json(res, 400, { error: "query must be 3 to 1000 characters" });
   if (!search.configured) return json(res, 503, { error: "Web search isn't switched on for this server." });
-  if (who.kind === "product" && countSearch(product) > SEARCH_DAILY_LIMIT) return json(res, 429, { error: `daily limit of ${SEARCH_DAILY_LIMIT} searches reached for ${product}` });
+  if (who.kind === "product" && countToday("search", product) > SEARCH_DAILY_LIMIT) return json(res, 429, { error: `daily limit of ${SEARCH_DAILY_LIMIT} searches reached for ${product}` });
   if (who.kind === "product") access.touchProduct(who.record);
   const started = Date.now();
   const user = typeof body.user === "string" ? body.user.slice(0, 120) : undefined;
@@ -509,11 +543,17 @@ ${body.context || ""}`) });
   if (req.method === "POST" && action === "interview") {
     try {
       const body = await readJson(req);
+      // Each answer is a model call, so a product gets as many a day as it gets forecasts.
+      if (who.kind === "product" && countToday("interview", product) > (who.dailyLimit ?? 500)) {
+        return json(res, 429, { error: `daily limit of ${who.dailyLimit} interview questions reached for ${product}` });
+      }
       return json(res, 200, { answer: await predictions.ask(rec, body.agentId, body.question) });
     } catch (err) {
       if (err instanceof PredictError) return json(res, 400, { error: err.message });
       if (err instanceof SyntaxError) return json(res, 400, { error: "invalid JSON" });
-      throw err;
+      // The interview is one model call; when it fails the caller can simply ask again.
+      console.error(`interview ${rec.id}: ${err.message}`);
+      return json(res, 502, { error: "the model could not answer; try again shortly" });
     }
   }
   return json(res, 405, { error: "method not allowed" });
@@ -553,8 +593,9 @@ async function handleAdmin(req, res, url, who) {
       return json(res, 200, {
         me: { name: who.name, role: who.role },
         live: liveModelConfigured() && !mockMode(),
-        model: process.env.CONJURE_LLM_URL
-          ? process.env.CONJURE_LLM_MODEL || "qwen2.5:3b"
+        // What forecasts run on; with no live model, the one they would use once a key is added.
+        model: liveModelConfigured() && !mockMode()
+          ? modelSetup().model
           : process.env.CONJURE_PREDICT_MODEL || process.env.CONJURE_MODEL || "claude-opus-5-5",
         allowance: await modelUsage(),
         queue: predictions.stats(), builderBusy: jobs.size > 0, builds: [...jobs.values()].map((j) => jobView(j, true)),
@@ -580,8 +621,9 @@ async function handleAdmin(req, res, url, who) {
   return json(res, 404, { error: "not found" });
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, "http://localhost");
+const server = http.createServer(guarded(async (req, res) => {
+  const url = requestUrl(req);
+  if (!url) return res.writeHead(400).end("bad request");
   res.setHeader("x-content-type-options", "nosniff");
   res.setHeader("x-frame-options", "DENY");
   res.setHeader("referrer-policy", "same-origin");
@@ -603,6 +645,11 @@ const server = http.createServer(async (req, res) => {
   if (wait) return res.writeHead(429, { "content-type": "application/json", "retry-after": String(wait) }).end(JSON.stringify({ error: "too many wrong credentials; try again later" }));
   const who = principal(req);
   if (presented && access.enabled) who ? guesses.succeed(ip) : guesses.fail(ip);
+  // An expired session cookie is dropped, or the browser keeps sending it and each request counts
+  // as another wrong guess until the person who only needs to sign in again is locked out.
+  if (!who && !req.headers.authorization && cookies(req)[COOKIE]) {
+    res.setHeader("set-cookie", `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${isSecure(req) ? "; Secure" : ""}`);
+  }
   const isApi = url.pathname.startsWith("/api/") || url.pathname.startsWith("/v1/");
   if (!who) {
     if (req.method === "GET" && !isApi) return res.writeHead(303, { location: "/login" }).end();
@@ -739,14 +786,15 @@ const server = http.createServer(async (req, res) => {
       return res.writeHead(400).end("change must be a non-empty string under 4000 chars");
     }
     return runJob(req, res, who, (provider, signal, onEvent) =>
-      refine({ dir, change: payload.change, provider, signal, onEvent }), `refine ${payload.dir}: ${payload.change.slice(0, 100)}`, geoAnnotation(req, payload, payload.change));
+      refine({ dir, change: payload.change, provider, signal, onEvent }), `refine ${payload.dir}: ${payload.change.slice(0, 100)}`, geoAnnotation(req, payload, payload.change), dir);
   }
   res.writeHead(404).end("not found");
-});
+}));
 
-const preview = http.createServer(async (req, res) => {
+const preview = http.createServer(guarded(async (req, res) => {
   if (req.method !== "GET") return res.writeHead(405).end();
-  const url = new URL(req.url, "http://localhost");
+  const url = requestUrl(req);
+  if (!url) return res.writeHead(400).end("bad request");
   let rel;
   try {
     rel = decodeURIComponent(url.pathname.slice(1));
@@ -758,12 +806,14 @@ const preview = http.createServer(async (req, res) => {
   const file = confined(OUT, rel);
   if (!file) return res.writeHead(400).end("bad path");
   // Paths are /<space>/<deliverable>/<file>. Run records stay private: only the deliverable's own files are served.
-  const parts = rel.split("/");
+  // Checked on the resolved path, so "//", "./" or an encoded "../" can't dress up a private file's name.
+  const parts = path.relative(OUT, file).split(path.sep);
   if (parts.length < 3 || !SPACE_RE.test(parts[0])) return res.writeHead(404).end("not found");
-  if (parts.length === 3 && (parts[2] === "transcript.jsonl" || parts[2] === "conjure.json")) return res.writeHead(404).end("not found");
-  if (path.basename(rel) === "transcript.jsonl") return res.writeHead(404).end("not found");
+  // Case-insensitive disks (and Windows' trailing dots, spaces and ":streams") open the same file under other names.
+  const name = parts.at(-1).split(":")[0].replace(/[. ]+$/, "").toLowerCase();
+  if (name === "transcript.jsonl" || (parts.length === 3 && name === "conjure.json")) return res.writeHead(404).end("not found");
   return serveFile(res, file);
-});
+}));
 
 server.listen(PORT, HOST, () => {
   const mode = mockMode() ? "test mode: scripted mock" : liveModelConfigured() ? `live: ${makeProvider().model}` : "NO LIVE MODEL: builds and forecasts are refused";

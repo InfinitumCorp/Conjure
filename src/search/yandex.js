@@ -4,6 +4,7 @@
 // the search-api.webSearch.user role) or a fixed key (CONJURE_SEARCH_KEY, scope yc.search-api.execute).
 // The folder is CONJURE_SEARCH_FOLDER, else the model folder (CONJURE_LLM_PROJECT).
 import { authHeaders } from "../llm-auth.js";
+import { withTimeout } from "../deadline.js";
 import { decodeEntities } from "./crawl.js";
 
 export const SEARCH_URL = "https://searchapi.api.cloud.yandex.net/v2/web/search";
@@ -73,7 +74,7 @@ export async function yandexSearch(query, { count = 10, lang, fresh = false, fet
     method: "POST",
     headers: { "content-type": "application/json", ...(await authHeaders(env.CONJURE_SEARCH_KEY || "", { vm: !env.CONJURE_SEARCH_KEY })) },
     body: JSON.stringify(body),
-    signal: signal ?? AbortSignal.timeout(15000),
+    signal: withTimeout(signal, 15000),
   });
   const out = await res.json().catch(() => null);
   if (!res.ok) throw new Error(`Yandex Search answered ${res.status}: ${out?.message || out?.error?.message || "error"}`);

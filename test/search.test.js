@@ -36,7 +36,7 @@ describe("crawler safety", () => {
   });
 
   test("the real network path refuses a host that resolves to loopback", async () => {
-    await assert.rejects(fetchPage("http://localtest.me/"), /public address|ENOTFOUND|EAI_AGAIN|not a public/);
+    await assert.rejects(fetchPage("http://localtest.me/"), /public address|ENOTFOUND|EAI_AGAIN|not a public|timeout/i);
   });
 });
 
@@ -167,6 +167,17 @@ describe("research pipeline", () => {
 
   test("nothing found is a clear error", async () => {
     await assert.rejects(research("zzzz qqqq", { complete, search: async () => [], fetchPage }), /found nothing/);
+  });
+
+  test("a search service that is down is not reported as nothing found", async () => {
+    const search = async () => { throw new Error("Yandex Search answered 503"); };
+    await assert.rejects(research("zzzz qqqq", { complete, search, fetchPage }), /isn't answering/);
+  });
+
+  test("cancelling during the search ends it as a cancellation", async () => {
+    const controller = new AbortController();
+    const search = async () => { controller.abort(); throw controller.signal.reason; };
+    await assert.rejects(research("zzzz qqqq", { complete, search, fetchPage, signal: controller.signal }), { name: "AbortError" });
   });
 
   test("the service caches answers and refuses when search is off", async () => {

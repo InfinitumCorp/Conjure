@@ -74,9 +74,15 @@ export function formatForecast(prediction) {
 }
 
 const sleep = (ms, signal) => new Promise((resolve, reject) => {
-  const t = setTimeout(resolve, ms);
-  signal?.addEventListener("abort", () => { clearTimeout(t); reject(signal.reason ?? new Error("aborted")); }, { once: true });
+  const stop = () => { clearTimeout(t); reject(signal.reason ?? new Error("aborted")); };
+  // Removed on wake: polling would otherwise pile up one listener per round on the same signal.
+  const t = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms);
+  signal?.addEventListener("abort", stop, { once: true });
 });
+
+// Errors worth asking again about: the network dropped, or the server or a proxy had a bad moment.
+const transient = (err) => !(err instanceof ConjureApiError) || err.status >= 500 || err.status === 429;
+const POLL_RETRIES = 5;
 
 /**
  * @param {{ url: string, key: string, fetch?: typeof fetch, timeoutMs?: number, pollMs?: number }} options
@@ -123,8 +129,18 @@ export function createConjure({ url, key, fetch: fetchImpl = globalThis.fetch, t
     async wait(id, { onProgress, signal, timeoutMs: limit = timeoutMs } = {}) {
       const until = Date.now() + limit;
       let last = "";
+      let failures = 0;
       for (;;) {
-        const p = await api.get(id, signal);
+        let p;
+        try {
+          p = await api.get(id, signal);
+          failures = 0;
+        } catch (err) {
+          // The forecast keeps running on the server, so a few failed polls don't give it up.
+          if (signal?.aborted || !transient(err) || ++failures > POLL_RETRIES || Date.now() > until) throw err;
+          await sleep(pollMs * failures, signal);
+          continue;
+        }
         const mark = `${p.status}:${p.round}`;
         if (mark !== last) { last = mark; onProgress?.(p); }
         if (p.status === "done" || p.status === "failed" || p.status === "cancelled") return p;

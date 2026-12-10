@@ -2,6 +2,7 @@
 // engine, VEILBot's index blended with the web APIs VEIL holds keys for, Hacker News, Stack Overflow
 // and Wikipedia. Needs no key here. Turned on with VEIL_SEARCH_URL; the query goes in the POST body.
 import { decodeEntities } from "./crawl.js";
+import { withTimeout } from "../deadline.js";
 
 /** The VEIL Search endpoint from the environment, or null. Must be https (http only on localhost). */
 export function veilUrl(env = process.env) {
@@ -33,7 +34,7 @@ export async function veilSearch(query, { count = 10, fetchImpl = fetch, env = p
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ q: String(query).slice(0, 400) }),
-    signal: signal ?? AbortSignal.timeout(15000),
+    signal: withTimeout(signal, 15000),
   });
   const out = await res.json().catch(() => null);
   if (!res.ok) throw new Error(`VEIL Search answered ${res.status}: ${out?.error || "error"}`);

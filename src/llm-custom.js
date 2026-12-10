@@ -2,9 +2,11 @@
 // rules as GoogleRouter, and orderProviders() to line them up next to Google.
 import { GoogleRouter, GoogleUnavailable, EXCLUDE } from "./google-ai.js";
 import { callModel, listModels } from "./llm-adapters.js";
+import { withTimeout } from "./deadline.js";
 import { parseProviders, GOOGLE_PRIORITY } from "./llm-registry.js";
 
 const LIST_TTL_MS = 6 * 3600_000;
+const LIST_RETRY_MS = 60_000;
 const ZERO_QUOTA = /limit:\s*0\b|check your plan and billing|insufficient[_ ]quota/i;
 
 export class CustomProvider {
@@ -29,8 +31,11 @@ export class CustomProvider {
     const e = this.entry;
     let want = tier === "fast" ? (e.fast?.length ? e.fast : e.smart) : e.smart;
     if (want === "auto" || !want?.length) {
-      if (!this.listed || this.now() - this.listedAt > LIST_TTL_MS) {
-        this.listed = (await listModels(this.kind, { baseUrl: e.baseUrl, key: this.key, headers: e.headers, fetchImpl: this.fetchImpl }).catch(() => [])).filter((id) => !EXCLUDE.test(id));
+      // An empty list (server still starting, a failed call) is asked for again soon, not in six hours.
+      if (!this.listed || this.now() - this.listedAt > (this.listed.length ? LIST_TTL_MS : LIST_RETRY_MS)) {
+        const found = (await listModels(this.kind, { baseUrl: e.baseUrl, key: this.key, headers: e.headers, fetchImpl: this.fetchImpl }).catch(() => [])).filter((id) => !EXCLUDE.test(id));
+        // A failed refresh keeps the models that were listed before.
+        if (found.length || !this.listed?.length) this.listed = found;
         this.listedAt = this.now();
       }
       want = this.listed;
@@ -46,7 +51,7 @@ export class CustomProvider {
       if ((this.cool.get(model) ?? 0) > this.now()) continue;
       let r;
       try {
-        r = await callModel(this.kind, { baseUrl: this.entry.baseUrl, key: this.key, headers: this.entry.headers, fetchImpl: this.fetchImpl, signal: signal ?? AbortSignal.timeout(this.timeoutMs) }, body, model);
+        r = await callModel(this.kind, { baseUrl: this.entry.baseUrl, key: this.key, headers: this.entry.headers, fetchImpl: this.fetchImpl, signal: withTimeout(signal, this.timeoutMs) }, body, model);
       } catch (err) {
         if (signal?.aborted) throw err;
         this.cool.set(model, this.now() + 60_000);

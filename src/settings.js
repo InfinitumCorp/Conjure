@@ -1,6 +1,7 @@
 // Staff preferences. Missing file means every setting is at its default.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { writeAtomic } from "./atomic-write.js";
 
 export function conjureDataDir() {
   return path.resolve(process.env.CONJURE_DATA || "conjure-data");
@@ -38,8 +39,6 @@ export class SettingsStore {
 
   async save() {
     await fs.mkdir(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify({ geoRouting: this.geoRouting }, null, 2), { mode: 0o600 });
-    await fs.rename(tmp, this.file);
+    await writeAtomic(this.file, JSON.stringify({ geoRouting: this.geoRouting }, null, 2), { mode: 0o600 });
   }
 }

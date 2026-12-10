@@ -1,8 +1,8 @@
 // Public accounts: every Cumulus ID builds in its own space. One account can't see, cancel,
 // refine or download another's builds; admins can see all. Plans come from the Cumulus billing hub.
+import { spawnServer } from "./helpers.mjs";
 import { test, before, after, describe } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,7 +12,6 @@ import { AccessStore } from "../src/access.js";
 import { PlanLookup, conjurePlanFrom } from "../src/plans.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-let nextPort = 49000 + Math.floor(Math.random() * 800) * 2;
 const TOKEN = "accounts-test-token";
 const json = { "content-type": "application/json" };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -50,27 +49,7 @@ async function fakeCumulus() {
   return { url: `http://127.0.0.1:${server.address().port}`, billingCalls, close: () => server.close() };
 }
 
-async function startServer(env) {
-  const port = nextPort;
-  nextPort += 2;
-  const child = spawn(process.execPath, ["src/server.js"], {
-    cwd: root,
-    env: { ...process.env, ANTHROPIC_API_KEY: "", CONJURE_MOCK: "1", PORT: String(port), PREVIEW_PORT: String(port + 1), ...env },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let log = "";
-  child.stdout.on("data", (d) => (log += d));
-  child.stderr.on("data", (d) => (log += d));
-  const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 100; i++) {
-    try {
-      if ((await fetch(`${base}/healthz`)).ok) break;
-    } catch {}
-    await wait(50);
-    if (i === 99) throw new Error(`server did not start:\n${log}`);
-  }
-  return { base, preview: `http://127.0.0.1:${port + 1}`, stop: () => child.kill() };
-}
+const startServer = (env) => spawnServer(env);
 
 async function signIn(base, code) {
   const start = await fetch(`${base}/auth/cid/start`, { redirect: "manual" });
@@ -262,6 +241,34 @@ describe("monthly build allowance", () => {
     const r = await post(s, carol, "/api/conjure", { intent: "a coin flipper" });
     assert.equal(r.status, 402);
     assert.match(await r.text(), /Upgrade/);
+  });
+});
+
+describe("monthly build allowance with runs in progress", () => {
+  let s, hub, carol;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "conjure-quota2-"));
+  before(async () => {
+    // One Free build left, on a server that allows three at once.
+    const store = await new AccessStore({ file: path.join(tmp, "data", "access.json"), ownerToken: TOKEN }).load();
+    const who = await store.userByCid({ cid: "cid_carol", username: "carol" });
+    for (let i = 0; i < 4; i++) await store.countBuild(who);
+    hub = await fakeCumulus();
+    s = await startServer({
+      CONJURE_ACCESS_TOKEN: TOKEN, CID_ISSUER: hub.url, CONJURE_BILLING_URL: hub.url, CONJURE_USER_CONCURRENCY: "3",
+      CONJURE_OUT: path.join(tmp, "out"), CONJURE_DATA: path.join(tmp, "data"), CONJURE_MOCK_DELAY: "150",
+    });
+    carol = await signIn(s.base, "carol");
+  });
+  after(() => {
+    s?.stop();
+    hub?.close();
+  });
+
+  test("the last build can't be spent several times at once", async () => {
+    assert.equal(await startDetached(s, carol, "a coin flipper"), 200);
+    assert.equal(await startDetached(s, carol, "a dice roller"), 402);
+    await settle(s, carol);
+    assert.equal((await status(s, carol)).plan.used, 5);
   });
 });
 

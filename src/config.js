@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { googleKey } from "./google-ai.js";
+import { sharedCustom } from "./llm-custom.js";
 import { ClaudeProvider, MockProvider, OpenWeightsProvider, DEFAULT_MODEL } from "./providers.js";
 
 // Load the project's .env (if present) so credentials can live in a git-ignored file.
@@ -23,8 +24,11 @@ export function openWeightsConfigured() {
  *  test suite) or the CLI's --mock. Servers never set it; Conjure is live only. */
 export const mockMode = () => process.env.CONJURE_MOCK === "1";
 
-/** A real model is configured: Claude credentials or an open-weight server. */
-export const liveModelConfigured = () => hasCredentials() || Boolean(googleKey(process.env)) || openWeightsConfigured() || process.env.CONJURE_PROVIDER === "open-weights";
+/** An LLM was added by configuration (AI_PROVIDERS_JSON / AI_PROVIDERS_FILE) and its key is set. */
+export const addedModelConfigured = () => sharedCustom(process.env).length > 0;
+
+/** A real model is configured: Claude credentials, Google, an added LLM or an open-weight server. */
+export const liveModelConfigured = () => hasCredentials() || Boolean(googleKey(process.env)) || addedModelConfigured() || openWeightsConfigured() || process.env.CONJURE_PROVIDER === "open-weights";
 
 export class NoLiveModelError extends Error {
   constructor() {
@@ -44,10 +48,10 @@ export function makeProvider({ mock, model, flaw, delayMs } = {}) {
     timeoutMs: intEnv("CONJURE_TIMEOUT_MS", 1),
     maxRetries: intEnv("CONJURE_MAX_RETRIES", 0) ?? 3,
   });
-  const googleFirst = Boolean(googleKey(process.env)) && process.env.CONJURE_PROVIDER !== "claude";
-  if (!hasCredentials() || forcedOpenWeights || googleFirst) {
-    // Google's free Gemini (auto/best) first when GEMINI_API_KEY is set; then the open-weight
-    // server, then Claude when credentials exist. CONJURE_PROVIDER=claude keeps Claude first.
+  const chainFirst = (Boolean(googleKey(process.env)) || addedModelConfigured()) && process.env.CONJURE_PROVIDER !== "claude";
+  if (!hasCredentials() || forcedOpenWeights || chainFirst) {
+    // Google's free Gemini (auto/best, when GEMINI_API_KEY is set) and added LLMs first, by priority;
+    // then the open-weight server, then Claude when credentials exist. CONJURE_PROVIDER=claude keeps Claude first.
     return new OpenWeightsProvider({ model: model || process.env.CONJURE_OPEN_WEIGHTS_MODEL, next: hasCredentials() && !forcedOpenWeights ? claude() : undefined });
   }
   return claude();
