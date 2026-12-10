@@ -19,7 +19,7 @@ const messages = [{ role: "user", content: "hi" }];
 
 test("the open-weight provider times out while a cancel signal is attached", async () => {
   const provider = new OpenWeightsProvider({ baseUrl: "http://model.invalid/v1", fetchImpl: hung, timeoutMs: 50, google: null, custom: [] });
-  await assert.rejects(provider.turn({ system: "s", messages, signal: new AbortController().signal }), { name: "TimeoutError" });
+  await assert.rejects(provider.turn({ system: "s", messages, signal: new AbortController().signal }), { name: "ModelServerError", message: /did not answer in time/ });
 });
 
 test("a config-added provider times out while a cancel signal is attached", async () => {

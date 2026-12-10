@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
 import { conjure, refine, ConjureError, ConjureCancelled } from "./engine.js";
 import { makeProvider, liveModelConfigured, mockMode, DEFAULT_OUT } from "./config.js";
+import { ModelServerError } from "./providers.js";
 import { zipDeliverable } from "./zip.js";
 import { cidConfig, startSignIn, finishSignIn, clearPending } from "./cid.js";
 import { AccessStore, KNOWN_PRODUCTS } from "./access.js";
@@ -343,7 +344,7 @@ function friendly(err) {
   if (err instanceof Anthropic.AuthenticationError) return "Authentication failed - check ANTHROPIC_API_KEY in .env, or use offline mode.";
   if (err instanceof Anthropic.RateLimitError) return "Rate limited by the API - try again shortly.";
   if (err instanceof Anthropic.APIError) return `API error ${err.status}: ${err.message}`;
-  if (err instanceof ConjureError) return err.message;
+  if (err instanceof ConjureError || err instanceof ModelServerError) return err.message;
   console.error(err);
   return "unexpected error";
 }

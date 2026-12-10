@@ -4,6 +4,7 @@ import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { conjure, refine, ConjureError, ConjureCancelled } from "./engine.js";
 import { makeProvider, DEFAULT_OUT } from "./config.js";
+import { ModelServerError } from "./providers.js";
 
 const HELP = `conjure - turn an intent into a verified, working deliverable
 
@@ -182,7 +183,7 @@ try {
   else if (err instanceof Anthropic.AuthenticationError) console.error("Authentication failed - check ANTHROPIC_API_KEY in .env, or run with --mock.");
   else if (err instanceof Anthropic.RateLimitError) console.error("Rate limited by the API - try again shortly.");
   else if (err instanceof Anthropic.APIError) console.error(`API error ${err.status}: ${err.message}`);
-  else if (err instanceof ConjureError) console.error(`Conjure: ${err.message}`);
+  else if (err instanceof ConjureError || err instanceof ModelServerError) console.error(`Conjure: ${err.message}`);
   else throw err;
   process.exit(err instanceof ConjureCancelled ? 130 : 1);
 }
