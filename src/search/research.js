@@ -124,6 +124,7 @@ export async function research(question, { complete, search, fetchPage, onEvent 
   } catch {
     queries = [question.slice(0, 200)];
   }
+  signal?.throwIfAborted();
   onEvent({ type: "queries", queries });
 
   // 2. search
@@ -163,6 +164,9 @@ export async function research(question, { complete, search, fetchPage, onEvent 
     if (s.snippet) items.push({ n: s.n, text: s.snippet, snippet: true });
   });
   onEvent({ type: "read", read: sources.filter((s) => s.read).map((s) => s.n) });
+
+  // A caller who has gone away doesn't need the answer written.
+  signal?.throwIfAborted();
 
   // 4. rank
   const ranked = rank(`${question} ${queries.join(" ")}`, items);
