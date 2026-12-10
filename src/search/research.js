@@ -129,7 +129,9 @@ export async function research(question, { complete, search, fetchPage, onEvent 
 
   // 2. search
   onEvent({ type: "status", step: "search", message: "Searching the web" });
-  const lists = await Promise.all(queries.map((q) => search(q, { count: 8, fresh, signal }).catch((err) => (onEvent({ type: "warning", message: err.message }), []))));
+  let failed = 0;
+  const lists = await Promise.all(queries.map((q) => search(q, { count: 8, fresh, signal }).catch((err) => (failed++, onEvent({ type: "warning", message: err.message }), []))));
+  signal?.throwIfAborted();
   const seen = new Set();
   const results = [];
   // Interleave the queries' results so each query's best hits come first.
@@ -144,8 +146,8 @@ export async function research(question, { complete, search, fetchPage, onEvent 
     }
   }
   if (!results.length) {
-    const failed = lists.every((l) => !l.length);
-    throw new Error(failed ? "The web search found nothing for this question." : "No usable results.");
+    // A search service that is down is not the same answer as a question with no results.
+    throw new Error(failed === queries.length ? "The web search isn't answering right now. Try again shortly." : "The web search found nothing for this question.");
   }
   const sources = results.slice(0, 10).map((r, i) => ({ n: i + 1, url: r.url, title: r.title, domain: r.domain, snippet: r.snippet, read: false }));
   onEvent({ type: "sources", sources });
