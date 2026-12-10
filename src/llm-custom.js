@@ -2,6 +2,7 @@
 // rules as GoogleRouter, and orderProviders() to line them up next to Google.
 import { GoogleRouter, GoogleUnavailable, EXCLUDE } from "./google-ai.js";
 import { callModel, listModels } from "./llm-adapters.js";
+import { withTimeout } from "./deadline.js";
 import { parseProviders, GOOGLE_PRIORITY } from "./llm-registry.js";
 
 const LIST_TTL_MS = 6 * 3600_000;
@@ -46,7 +47,7 @@ export class CustomProvider {
       if ((this.cool.get(model) ?? 0) > this.now()) continue;
       let r;
       try {
-        r = await callModel(this.kind, { baseUrl: this.entry.baseUrl, key: this.key, headers: this.entry.headers, fetchImpl: this.fetchImpl, signal: signal ?? AbortSignal.timeout(this.timeoutMs) }, body, model);
+        r = await callModel(this.kind, { baseUrl: this.entry.baseUrl, key: this.key, headers: this.entry.headers, fetchImpl: this.fetchImpl, signal: withTimeout(signal, this.timeoutMs) }, body, model);
       } catch (err) {
         if (signal?.aborted) throw err;
         this.cool.set(model, this.now() + 60_000);

@@ -2,6 +2,7 @@
 // so the engine never needs to know which one it is talking to.
 import Anthropic from "@anthropic-ai/sdk";
 import { authHeaders } from "./llm-auth.js";
+import { withTimeout } from "./deadline.js";
 import { sharedGoogle, GoogleUnavailable } from "./google-ai.js";
 import { sharedCustom, orderProviders } from "./llm-custom.js";
 
@@ -278,7 +279,7 @@ export class OpenWeightsProvider {
         // The VM's own Yandex token only goes to the shared model server (CONJURE_LLM_URL).
         headers: { "content-type": "application/json", ...(await authHeaders(this.apiKey, { vm: this.viaGateway })), ...this.extraHeaders },
         body: JSON.stringify(body),
-        signal: signal ?? AbortSignal.timeout(this.timeoutMs),
+        signal: withTimeout(signal, this.timeoutMs),
       });
       if (!res.ok) throw await openWeightsFailure(res);
       out = await res.json();
