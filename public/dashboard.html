@@ -394,7 +394,8 @@ $("tryForm").addEventListener("submit", async (e) => {
       $("tryOut").innerHTML = forecastHtml(v);
       if (["done", "failed", "cancelled"].includes(v.status)) { stream.close(); $("run").disabled = false; refresh(); }
     };
-    stream.onerror = () => { stream.close(); $("run").disabled = false; };
+    // A dropped connection reconnects by itself and gets the current state; only a refusal ends it.
+    stream.onerror = () => { if (stream.readyState === EventSource.CLOSED) $("run").disabled = false; };
     refresh();
   } catch (err) { $("tryOut").innerHTML = `<p class="err">${esc(err.message)}</p>`; $("run").disabled = false; }
 });
