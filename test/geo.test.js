@@ -242,15 +242,17 @@ describe("geo routing in the product server", () => {
     assert.equal(on.geo.route, "country:ZZ");
     assert.match(s.log(), /geo route country:ZZ/);
     let done;
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 400; i++) {
       done = await (await fetch(`${s.base}/v1/predictions/${on.id}`)).json();
       if (done.status === "done" || done.status === "failed") break;
       await new Promise((r) => setTimeout(r, 50));
     }
+    // The route is on the record from the start, so check the run really finished.
+    assert.equal(done.status, "done", done.error);
     assert.equal(done.geo.route, "country:ZZ");
     const usageFile = path.join(s.tmp, "data", "usage.jsonl");
     let usage = "";
-    for (let i = 0; i < 20 && !usage.includes("country:ZZ"); i++) {
+    for (let i = 0; i < 100 && !usage.includes("country:ZZ"); i++) {
       usage = fs.existsSync(usageFile) ? fs.readFileSync(usageFile, "utf8") : "";
       if (!usage.includes("country:ZZ")) await new Promise((r) => setTimeout(r, 50));
     }

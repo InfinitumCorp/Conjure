@@ -145,6 +145,9 @@ function validateInput(name, input) {
   return `unknown tool ${name}`;
 }
 
+// Windows keeps these names for devices, so the workspace may refuse to write them.
+const DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
 /**
  * The files a plan promises, spelled the way the workspace lists them. A planner may write
  * "./a.js", "/a.js" or "src\\a.js", or list a folder; as written, those could never be found
@@ -154,7 +157,7 @@ function plannedFiles(plan) {
   const files = new Set();
   for (const { path: raw } of plan.files) {
     const f = path.posix.normalize(raw.trim().replace(/\\/g, "/")).replace(/^\/+/, "");
-    if (f === "." || f.endsWith("/") || f === ".." || f.startsWith("../") || isReserved(f)) continue;
+    if (f === "." || f.endsWith("/") || f === ".." || f.startsWith("../") || isReservedPath(f) || f.split("/").some((s) => DEVICE_NAME.test(s))) continue;
     files.add(f);
   }
   return [...files];

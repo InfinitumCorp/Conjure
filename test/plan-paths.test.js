@@ -44,3 +44,8 @@ test("an empty model turn doesn't leave an empty message in the history", async 
   assert.equal(result.verification.ok, true);
   for (const messages of seen) for (const m of messages) assert.ok(m.content.length > 0, `empty ${m.role} message`);
 });
+
+test("a planned Windows device name doesn't make the build impossible to pass", async () => {
+  const { result } = await build([plan("a.md", "aux.js", "src/CON/b.md"), calls(["write_file", { path: "a.md", contents: "a" }], ["finish", { summary: "ok" }])]);
+  assert.deepEqual(result.verification.results.filter((r) => !r.ok), []);
+});
