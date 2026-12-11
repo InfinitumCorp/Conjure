@@ -112,8 +112,11 @@ export class PredictionService extends EventEmitter {
       try {
         const rec = JSON.parse(await fs.readFile(path.join(this.dir, f), "utf8"));
         // A run cut off by a restart can't resume mid-round; mark it so callers aren't left waiting.
-        if (rec.status === "queued" || rec.status === "running") Object.assign(rec, { status: "failed", error: "the server restarted during this run; start it again", finishedAt: new Date().toISOString() });
+        const cutOff = rec.status === "queued" || rec.status === "running";
+        if (cutOff) Object.assign(rec, { status: "failed", error: "the server restarted during this run; start it again", finishedAt: new Date().toISOString() });
         this.records.set(rec.id, rec);
+        // Saved, so it keeps the time it was cut off through later restarts.
+        if (cutOff) await this.save(rec);
       } catch {}
     }
   }
