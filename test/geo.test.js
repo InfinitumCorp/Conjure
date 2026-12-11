@@ -293,6 +293,13 @@ describe("geo env gate", () => {
       const body = await (await ask(s.base)).json();
       assert.equal(body.geo.country, "ZZ");
       assert.equal(body.geo.route, "country:ZZ");
+      // Behind the local proxy the visitor's address arrives in X-Forwarded-For, not on the socket.
+      const proxied = await (await fetch(`${s.base}/v1/predictions`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "198.51.100.7" },
+        body: JSON.stringify({ question: "will it rain", rounds: 1, agents: 4 }),
+      })).json();
+      assert.equal(proxied.geo?.country, "CN");
     } finally {
       s.stop();
     }

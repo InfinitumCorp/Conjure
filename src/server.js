@@ -46,7 +46,7 @@ let geoWarned = false;
 function geoAnnotation(req, body, text) {
   if (!geoEnabled(process.env, settings.geoRouting)) return null;
   try {
-    const found = annotate({ dir: geoDataDir(), ip: chooseClientIp(body?.clientIp, req.socket?.remoteAddress), text });
+    const found = annotate({ dir: geoDataDir(), ip: chooseClientIp(body?.clientIp, clientIp(req)), text });
     if (found) console.log(`geo route ${found.route}`);
     return found;
   } catch (err) {
