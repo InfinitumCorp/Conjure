@@ -71,6 +71,9 @@ umask 077
   echo "CONJURE_ACCESS_TOKEN=$TOKEN"
   if [ -n "$API_KEY" ] && [ "$API_KEY" != "None" ] && [ "$API_KEY" != "unset" ]; then echo "ANTHROPIC_API_KEY=$API_KEY"; fi
   if [ -n "$MODEL" ] && [ "$MODEL" != "None" ]; then echo "CONJURE_MODEL=$MODEL"; fi
+  # Cumulus IDs that get the owner dashboard. Kept in SSM: this file is rewritten on every deploy.
+  OWNERS="$(param /conjure/cid-owners)"
+  if [ -n "$OWNERS" ] && [ "$OWNERS" != "None" ]; then echo "CID_OWNERS=$OWNERS"; fi
 } > /etc/conjure/env
 umask 022
 
