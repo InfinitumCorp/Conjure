@@ -24,10 +24,10 @@ function freePort() {
  * Starts src/server.js in mock mode on free ports and waits until it answers.
  * A server that doesn't start is killed, so a failure never leaves the test run hanging.
  */
-export async function spawnServer(env = {}) {
+export async function spawnServer(env = {}, options = {}) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await startOnce(env);
+      return await startOnce(env, options);
     } catch (err) {
       // Another test file can take a port between picking it and listening on it.
       if (attempt >= 3 || !err.message.includes("EADDRINUSE")) throw err;
@@ -35,13 +35,16 @@ export async function spawnServer(env = {}) {
   }
 }
 
-async function startOnce(env) {
+// Lets a test deliver SIGTERM on every platform: Windows has no way to send one to a process.
+const SIGNAL_RELAY = "data:text/javascript,process.on('message',(s)=>process.emit(s));process.channel.unref()";
+
+async function startOnce(env, { signals = false }) {
   const port = await freePort();
   const previewPort = await freePort();
-  const child = spawn(process.execPath, ["src/server.js"], {
+  const child = spawn(process.execPath, [...(signals ? ["--import", SIGNAL_RELAY] : []), "src/server.js"], {
     cwd: root,
     env: { ...process.env, ANTHROPIC_API_KEY: "", CONJURE_MOCK: "1", PORT: String(port), PREVIEW_PORT: String(previewPort), ...env },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", ...(signals ? ["ipc"] : [])],
   });
   let log = "";
   child.stdout.on("data", (d) => (log += d));
@@ -52,7 +55,7 @@ async function startOnce(env) {
     try {
       // Both ports must be this child's own: another test's server may answer on a port we picked.
       if (log.includes("Conjure UI on") && log.includes("previews on") && (await fetch(`${base}/healthz`, { signal: AbortSignal.timeout(2000) })).ok) {
-        return { base, preview: `http://127.0.0.1:${previewPort}`, log: () => log, stop: () => child.kill() };
+        return { base, preview: `http://127.0.0.1:${previewPort}`, log: () => log, stop: () => child.kill(), child };
       }
     } catch {}
     await new Promise((r) => setTimeout(r, 50));

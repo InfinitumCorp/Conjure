@@ -103,6 +103,9 @@ const STATIC = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png
 /** Runs in progress: id -> { id, space, by, controller, label, dir, startedAt }. Each belongs to one account. */
 const jobs = new Map();
 let jobSeq = 0;
+/** Set once the server has been asked to stop; no new runs after that. */
+let stopping = false;
+const RESTARTING = "the server is restarting; try again in a minute";
 const jobsOf = (space) => [...jobs.values()].filter((j) => j.space === space);
 const jobView = (j, all = false) => ({ id: j.id, label: j.label, startedAt: j.startedAt, ...(all ? { by: j.by } : {}) });
 const SPACE_RE = /^k_[0-9a-f]{24}$/;
@@ -372,6 +375,7 @@ async function runJob(req, res, who, job, label, geo, dir) {
   }
   // Two runs editing one build would overwrite each other's files and history.
   if (dir && jobsOf(space).some((j) => j.dir === dir)) return res.writeHead(409).end("this build is already being changed; wait for that run to finish");
+  if (stopping) return res.writeHead(503, { "retry-after": "30" }).end(RESTARTING);
   if (jobs.size >= MAX_JOBS) return res.writeHead(503, { "retry-after": "30" }).end("Conjure is busy right now; try again in a minute");
   const controller = new AbortController();
   const id = `run_${(++jobSeq).toString(36)}_${Date.now().toString(36)}`;
@@ -404,7 +408,7 @@ async function runJob(req, res, who, job, label, geo, dir) {
     if (geo) send({ type: "geo", country: geo.country, categories: geo.categories, route: geo.route });
     await job(provider, controller.signal, onEvent);
   } catch (err) {
-    const message = friendly(err);
+    const message = stopping && err instanceof ConjureCancelled ? RESTARTING : friendly(err);
     if (message) send({ type: "error", message });
   } finally {
     finished = true;
@@ -816,6 +820,20 @@ const preview = http.createServer(guarded(async (req, res) => {
   if (name === "transcript.jsonl" || (parts.length === 3 && name === "conjure.json")) return res.writeHead(404).end("not found");
   return serveFile(res, file);
 }));
+
+// A restart or deploy stops runs the way the Stop button does, so a refine that was half way
+// through puts the build's files back before the process goes.
+const SHUTDOWN_MS = 8000;
+async function shutdown() {
+  if (stopping) return process.exit(1); // asked twice: stop now
+  stopping = true;
+  for (const j of jobs.values()) j.controller.abort();
+  const until = Date.now() + SHUTDOWN_MS;
+  while (jobs.size && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+  process.exit(0);
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
 
 server.listen(PORT, HOST, () => {
   const mode = mockMode() ? "test mode: scripted mock" : liveModelConfigured() ? `live: ${makeProvider().model}` : "NO LIVE MODEL: builds and forecasts are refused";
