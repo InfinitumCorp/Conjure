@@ -12,7 +12,8 @@
 // Secrets never pass through the command line or the template:
 //   /conjure/access-token       generated on first deploy, saved locally to .conjure-access-token
 //   /conjure/anthropic-api-key  copied from ANTHROPIC_API_KEY in .env when it is set
-// Both are SSM SecureString parameters, read by the instance at install time.
+//   /conjure/cid-owners         optional, set by hand: Cumulus IDs that get the owner dashboard
+// The first two are SSM SecureString parameters, read by the instance at install time.
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -240,5 +241,5 @@ for (let i = 0; i < 90 && !ok; i++) {
 if (!ok) die(`${out.AppUrl} is not answering yet. First boot installs Node and gets a certificate; check again with --status in a few minutes.`);
 console.log(`\n✓ Conjure is live: ${out.AppUrl}`);
 console.log(`  previews: ${out.PreviewUrl}`);
-console.log(`  sign in with Cumulus ID (set CID_OWNERS and CONJURE_PUBLIC_URL); scripts can use the token in .conjure-access-token`);
-console.log(`  Android app: adb shell am start -n com.conjure.app/.MainActivity --es url ${out.AppUrl}/`);
+console.log(`  sign in with Cumulus ID (owners: SSM parameter /conjure/cid-owners, then redeploy); scripts can use the token in .conjure-access-token`);
+console.log(`  Android app: adb shell am start -n com.conjure.app/.SetServer --es url ${out.AppUrl}/`);

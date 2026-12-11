@@ -26,13 +26,16 @@ import android.widget.Toast;
  * Conjure for Android: a full-screen WebView around the Conjure web app.
  * By default it opens http://localhost:4317, which reaches the computer running
  * `npm start` once `adb reverse tcp:4317 tcp:4317` (and 4318 for previews) is set.
- * Launch with `--es url http://host:port` to point it at another server; the
- * choice is remembered.
+ * Launch the SetServer alias with `--es url http://host:port` to point it at
+ * another server; the choice is remembered. The alias needs a permission that
+ * adb has and other apps can't get, so no app can send people to its own server.
  */
 public class MainActivity extends Activity {
     private static final String VERSION = "0.3.0";
     private WebView web;
     private String home;
+    /** Proves a conjure://server link came from our own offline page, not from a page it loaded. */
+    private String formKey;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -54,11 +57,16 @@ public class MainActivity extends Activity {
         }
 
         SharedPreferences prefs = getSharedPreferences("conjure", Context.MODE_PRIVATE);
-        String fromIntent = getIntent().getStringExtra("url");
+        // MainActivity itself is open to every app, so its extras are ignored.
+        boolean fromAdb = getIntent().getComponent() != null
+            && getIntent().getComponent().getClassName().endsWith(".SetServer");
+        String fromIntent = fromAdb ? getIntent().getStringExtra("url") : null;
         if (fromIntent != null && URLUtil.isNetworkUrl(fromIntent)) {
             prefs.edit().putString("url", fromIntent).apply();
         }
         home = prefs.getString("url", getString(R.string.server_url));
+        formKey = state != null ? state.getString("formKey") : null;
+        if (formKey == null) formKey = java.util.UUID.randomUUID().toString();
 
         web = new WebView(this);
         web.setBackgroundColor(Color.WHITE);
@@ -78,7 +86,9 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
                 if ("conjure".equals(u.getScheme()) && "server".equals(u.getHost())) {
-                    // From the offline page's "Use this server" form.
+                    // From the offline page's "Use this server" form. Any page can link here,
+                    // including generated previews, so it must carry the form's key.
+                    if (!formKey.equals(u.getQueryParameter("key"))) return true;
                     String next = u.getQueryParameter("url");
                     if (next != null && !next.endsWith("/")) next = next + "/";
                     if (next != null && URLUtil.isNetworkUrl(next)) {
@@ -148,6 +158,7 @@ public class MainActivity extends Activity {
             + "<p>" + String.format(escape(getString(R.string.offline_help)), "<code>npm start</code>", "<code>adb reverse tcp:4317 tcp:4317</code>", "<code>adb reverse tcp:4318 tcp:4318</code>") + "</p>"
             + "<button onclick=\"location.href='" + escape(home) + "'\">" + escape(getString(R.string.retry)) + "</button>"
             + "<hr><form action='conjure://server' method='get'>"
+            + "<input type='hidden' name='key' value='" + formKey + "'>"
             + "<p>" + escape(getString(R.string.other_server)) + "</p>"
             + "<input name='url' type='url' aria-label='" + escape(getString(R.string.server_address)) + "' value='" + escape(home) + "' style='" + field + "'>"
             + "<button class='sec'>" + escape(getString(R.string.use_this_server)) + "</button></form></body></html>";
@@ -161,6 +172,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putString("formKey", formKey);
         web.saveState(out);
     }
 

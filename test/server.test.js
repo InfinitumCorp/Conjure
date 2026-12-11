@@ -163,6 +163,16 @@ describe("server with sign-in (CONJURE_ACCESS_TOKEN set)", () => {
     assert.equal(plain.status, 415);
   });
 
+  test("a POST through a listed front hostname is not taken for a cross-site one", async () => {
+    const post = (origin, forwarded) => fetch(`${s.base}/api/cancel`, {
+      method: "POST", headers: { cookie, origin, ...(forwarded ? { "x-forwarded-host": forwarded } : {}) },
+    }).then((r) => r.status);
+    assert.equal(await post("https://front.example", "front.example"), 200);
+    assert.equal(await post("https://front.example"), 403, "only when the request came through it");
+    assert.equal(await post("https://evil.example", "evil.example"), 403, "unlisted names are ignored");
+    assert.equal(await post("https://evil.example", "front.example"), 403);
+  });
+
   test("security headers are set and the app cannot be framed", async () => {
     const r = await fetch(`${s.base}/`, { headers: { cookie } });
     assert.equal(r.headers.get("x-frame-options"), "DENY");

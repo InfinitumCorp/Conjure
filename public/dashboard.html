@@ -394,7 +394,8 @@ $("tryForm").addEventListener("submit", async (e) => {
       $("tryOut").innerHTML = forecastHtml(v);
       if (["done", "failed", "cancelled"].includes(v.status)) { stream.close(); $("run").disabled = false; refresh(); }
     };
-    stream.onerror = () => { stream.close(); $("run").disabled = false; };
+    // A dropped connection reconnects by itself and gets the current state; only a refusal ends it.
+    stream.onerror = () => { if (stream.readyState === EventSource.CLOSED) $("run").disabled = false; };
     refresh();
   } catch (err) { $("tryOut").innerHTML = `<p class="err">${esc(err.message)}</p>`; $("run").disabled = false; }
 });
@@ -402,6 +403,8 @@ $("tryForm").addEventListener("submit", async (e) => {
 async function showDetail(id) {
   selected = id; render();
   const v = await api(`/api/admin/predictions/${encodeURIComponent(id)}`);
+  // Another row was picked while this one was loading: its details are the ones to show.
+  if (selected !== id) return;
   const people = (v.personas || []).slice().sort((a, b) => b.influence - a.influence).slice(0, 8);
   $("detail").hidden = false;
   $("detail").innerHTML = forecastHtml(v) + (people.length ? `<div><div class="label">Most influential agents</div><ul class="plain">${people.map((p) => `<li>${esc(p.name)}, ${esc(p.role)} · stance ${p.stance.toFixed(2)}</li>`).join("")}</ul></div>` : "");

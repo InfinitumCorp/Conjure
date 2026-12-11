@@ -46,7 +46,7 @@ let geoWarned = false;
 function geoAnnotation(req, body, text) {
   if (!geoEnabled(process.env, settings.geoRouting)) return null;
   try {
-    const found = annotate({ dir: geoDataDir(), ip: chooseClientIp(body?.clientIp, req.socket?.remoteAddress), text });
+    const found = annotate({ dir: geoDataDir(), ip: chooseClientIp(body?.clientIp, clientIp(req)), text });
     if (found) console.log(`geo route ${found.route}`);
     return found;
   } catch (err) {
@@ -95,12 +95,17 @@ const LOCAL = { kind: "staff", id: "local", name: "Local", role: "admin" };
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".md": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
 const STATIC = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/account-bar.js",
+  // Analytics: the vendored SDK and the file that starts it.
+  "/amplitude.vendor.js", "/amplitude-boot.js",
   // Interface language (@infinitum/i18n): runtime and build-time catalogs, public, no model calls.
   "/i18n/i18n.js", "/i18n/i18n.css", "/i18n/start.js", "/i18n/catalogs.js"]);
 
 /** Runs in progress: id -> { id, space, by, controller, label, dir, startedAt }. Each belongs to one account. */
 const jobs = new Map();
 let jobSeq = 0;
+/** Set once the server has been asked to stop; no new runs after that. */
+let stopping = false;
+const RESTARTING = "the server is restarting; try again in a minute";
 const jobsOf = (space) => [...jobs.values()].filter((j) => j.space === space);
 const jobView = (j, all = false) => ({ id: j.id, label: j.label, startedAt: j.startedAt, ...(all ? { by: j.by } : {}) });
 const SPACE_RE = /^k_[0-9a-f]{24}$/;
@@ -199,12 +204,16 @@ function principal(req) {
   return access.bySession(cookies(req)[COOKIE]);
 }
 
-/** Rejects cross-site writes: browsers send Origin on POST, and it must match this host. */
+/**
+ * Rejects cross-site writes: browsers send Origin on POST, and it must match this host, or the
+ * listed front hostname the request came through (another site can't add X-Forwarded-Host).
+ */
 function sameOrigin(req) {
   const origin = req.headers.origin;
   if (!origin) return true; // non-browser clients (curl, the CLI) send none
   try {
-    return new URL(origin).host === req.headers.host;
+    const { host } = new URL(origin);
+    return host === req.headers.host || host === publicHost(req);
   } catch {
     return false;
   }
@@ -370,6 +379,7 @@ async function runJob(req, res, who, job, label, geo, dir) {
   }
   // Two runs editing one build would overwrite each other's files and history.
   if (dir && jobsOf(space).some((j) => j.dir === dir)) return res.writeHead(409).end("this build is already being changed; wait for that run to finish");
+  if (stopping) return res.writeHead(503, { "retry-after": "30" }).end(RESTARTING);
   if (jobs.size >= MAX_JOBS) return res.writeHead(503, { "retry-after": "30" }).end("Conjure is busy right now; try again in a minute");
   const controller = new AbortController();
   const id = `run_${(++jobSeq).toString(36)}_${Date.now().toString(36)}`;
@@ -402,7 +412,7 @@ async function runJob(req, res, who, job, label, geo, dir) {
     if (geo) send({ type: "geo", country: geo.country, categories: geo.categories, route: geo.route });
     await job(provider, controller.signal, onEvent);
   } catch (err) {
-    const message = friendly(err);
+    const message = stopping && err instanceof ConjureCancelled ? RESTARTING : friendly(err);
     if (message) send({ type: "error", message });
   } finally {
     finished = true;
@@ -516,7 +526,8 @@ async function handleV1(req, res, url, who) {
   if (!id && req.method === "POST") {
     let body;
     try {
-      body = await readJson(req, 64 * 1024);
+      // Room for 30,000 characters of context in any language: a character can be six bytes as JSON.
+      body = await readJson(req, 256 * 1024);
     } catch {
       return json(res, 400, { error: "invalid JSON" });
     }
@@ -814,6 +825,20 @@ const preview = http.createServer(guarded(async (req, res) => {
   if (name === "transcript.jsonl" || (parts.length === 3 && name === "conjure.json")) return res.writeHead(404).end("not found");
   return serveFile(res, file);
 }));
+
+// A restart or deploy stops runs the way the Stop button does, so a refine that was half way
+// through puts the build's files back before the process goes.
+const SHUTDOWN_MS = 8000;
+async function shutdown() {
+  if (stopping) return process.exit(1); // asked twice: stop now
+  stopping = true;
+  for (const j of jobs.values()) j.controller.abort();
+  const until = Date.now() + SHUTDOWN_MS;
+  while (jobs.size && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+  process.exit(0);
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
 
 server.listen(PORT, HOST, () => {
   const mode = mockMode() ? "test mode: scripted mock" : liveModelConfigured() ? `live: ${makeProvider().model}` : "NO LIVE MODEL: builds and forecasts are refused";

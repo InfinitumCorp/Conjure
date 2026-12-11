@@ -90,3 +90,15 @@ describe("forecasts need a live model", () => {
       await assert.rejects(service().create({ product: "dashboard", question: "will it rain?" }), /No live model/);
     }));
 });
+
+test("a forecast that can't be saved is not left behind as queued", async () => {
+  const { PredictionService } = await import("../src/predict/service.js");
+  const fs = await import("node:fs/promises");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "conjure-full-"));
+  // The folder is missing, so the write fails the way a full or read-only disk makes it fail.
+  const service = new PredictionService({ dir: path.join(dir, "missing") });
+  await assert.rejects(service.create({ product: "p", question: "Will it ship?", mock: true }), { code: "ENOENT" });
+  assert.deepEqual(service.list(), []);
+});

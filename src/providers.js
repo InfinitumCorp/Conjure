@@ -241,6 +241,32 @@ export class OpenWeightsProvider {
     return pool.fetch(path, { ...init, body }, { fetchImpl: this.fetchImpl });
   }
 
+  /** One chat completion from the open-weight server. Throws ModelServerError when it can't give one. */
+  async askOwnServer(body, signal) {
+    // The VM's own Yandex token only goes to the shared model server (CONJURE_LLM_URL).
+    const headers = { "content-type": "application/json", ...(await authHeaders(this.apiKey, { vm: this.viaGateway })), ...this.extraHeaders };
+    let res;
+    let out = null;
+    try {
+      res = await this.fetch("/chat/completions", { method: "POST", headers, body: JSON.stringify(body), signal: withTimeout(signal, this.timeoutMs) });
+      if (res.ok) out = await res.json();
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      // The cause can name internal addresses, so it goes to the log and not into the message.
+      console.error(`model server: ${err?.cause?.message || err?.message}`);
+      const why = err?.name === "TimeoutError" ? "did not answer in time" : err instanceof SyntaxError ? "sent a reply that wasn't JSON" : "could not be reached";
+      throw new ModelServerError(`The model server ${why}. Try again shortly.`, 503);
+    }
+    if (!res.ok) throw await openWeightsFailure(res);
+    // Some gateways answer 200 with only an error. Taken as an empty turn, the build would
+    // carry on with no files and report that its checks failed.
+    if (!out?.choices?.[0]?.message) {
+      const said = typeof out?.error?.message === "string" ? out.error.message.slice(0, 300) : "";
+      throw new ModelServerError(said || "The model server sent an empty reply. Try again shortly.", 502);
+    }
+    return out;
+  }
+
   /**
    * One model turn, same contract as ClaudeProvider.turn().
    * @param {object} p
@@ -285,28 +311,16 @@ export class OpenWeightsProvider {
       }
     }
     if (!out) {
-      // The VM's own Yandex token only goes to the shared model server (CONJURE_LLM_URL).
-      const headers = { "content-type": "application/json", ...(await authHeaders(this.apiKey, { vm: this.viaGateway })), ...this.extraHeaders };
-      let res;
       try {
-        res = await this.fetch("/chat/completions", { method: "POST", headers, body: JSON.stringify(body), signal: withTimeout(signal, this.timeoutMs) });
-        if (res.ok) out = await res.json();
+        out = await this.askOwnServer(body, signal);
       } catch (err) {
-        if (signal?.aborted) throw err;
-        // The cause can name internal addresses, so it goes to the log and not into the message.
-        console.error(`model server: ${err?.cause?.message || err?.message}`);
-        const why = err?.name === "TimeoutError" ? "did not answer in time" : err instanceof SyntaxError ? "sent a reply that wasn't JSON" : "could not be reached";
-        throw new ModelServerError(`The model server ${why}. Try again shortly.`, 503);
+        // The server is down or over its allowance: Claude takes the turn when there are credentials.
+        if (!this.next || signal?.aborted || !(err instanceof ModelServerError)) throw err;
+        console.error(`model server failed (${err.status}); using the next provider`);
+        return this.next.turn({ system, messages, tools, jsonSchema, onText, phase, signal });
       }
-      if (!res.ok) throw await openWeightsFailure(res);
     }
-    const msg = out?.choices?.[0]?.message;
-    // Some gateways answer 200 with only an error. Taken as an empty turn, the build would
-    // carry on with no files and report that its checks failed.
-    if (!msg) {
-      const said = typeof out?.error?.message === "string" ? out.error.message.slice(0, 300) : "";
-      throw new ModelServerError(said || "The model server sent an empty reply. Try again shortly.", 502);
-    }
+    const msg = out.choices[0].message;
     // Some servers inline the model's thinking; the engine only wants the answer.
     let text = String(msg.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
     // Some servers don't parse the model's own tool-call format (Qwen/Hermes <tool_call> tags)

@@ -55,7 +55,7 @@ intent ──► PLAN ──► FORGE ──► VERIFY ──► DELIVER
 | Deliver | Writes `conjure.json` (plan, verification results, token usage, cost estimate, timing, change history) and `transcript.jsonl` (every event of every run) next to the output. | `src/engine.js` |
 | Refine  | Applies a follow-up change to an existing deliverable through the same forge, verify and repair loop, and appends it to `conjure.json` history. All or nothing: a refine that is cancelled or errors leaves the files as they were, and only one can run on a build at a time. | `src/engine.js` |
 
-Runs can be cancelled with Ctrl+C in the CLI or the **Stop** button in the UI; the in-flight API request is aborted and the transcript is still saved. In the web UI a run keeps going if the browser disconnects (for example a phone screen locks): the page shows it as in progress when you come back, and the result lands in History. Set `CONJURE_ABORT_ON_DISCONNECT=1` to cancel on disconnect instead. Cost estimates use list prices in `src/pricing.js`. Milestones are tracked in [MILESTONES.md](MILESTONES.md).
+Runs can be cancelled with Ctrl+C in the CLI or the **Stop** button in the UI; the in-flight API request is aborted and the transcript is still saved. Stopping or restarting the server (SIGTERM) cancels its runs the same way before it exits. In the web UI a run keeps going if the browser disconnects (for example a phone screen locks): the page shows it as in progress when you come back, and the result lands in History. Set `CONJURE_ABORT_ON_DISCONNECT=1` to cancel on disconnect instead. Cost estimates use list prices in `src/pricing.js`. Milestones are tracked in [MILESTONES.md](MILESTONES.md).
 
 **Safety:** model-supplied paths are confined to the deliverable's folder (`src/workspace.js`), with file-size and file-count limits. Tool inputs are validated before they run. Refusals are surfaced, not ignored. Server-side refusal fallback is on (`fallbacks: "default"`); set `CONJURE_FALLBACKS=0` to turn it off. The web UI listens on 127.0.0.1 only and serves conjured output from a separate port, so generated code can't call the Conjure API.
 
@@ -63,7 +63,7 @@ Runs can be cancelled with Ctrl+C in the CLI or the **Stop** button in the UI; t
 
 ```bash
 npm install
-npm test                                          # 44 tests, offline
+npm test                                          # offline; needs no API key
 node src/cli.js "a habit tracker"                 # build something new
 node src/cli.js refine conjured/<folder> "add dark mode"   # change it
 node src/cli.js zip conjured/<folder>                      # package it as a .zip
@@ -91,7 +91,7 @@ adb reverse tcp:4317 tcp:4317 && adb reverse tcp:4318 tcp:4318
 npm start                                           # the app opens http://localhost:4317 on the phone
 ```
 
-To point the app at another server: use **Use this server** on its "Can't reach Conjure" screen, or `adb shell am start -n com.conjure.app/.MainActivity --es url http://host:4317/` (remembered). Zip downloads go to the phone's Downloads folder and carry the sign-in session.
+To point the app at another server: use **Use this server** on its "Can't reach Conjure" screen, or `adb shell am start -n com.conjure.app/.SetServer --es url http://host:4317/` (remembered; other apps can't use it). Zip downloads go to the phone's Downloads folder and carry the sign-in session.
 
 ## Deploy to AWS
 
@@ -104,12 +104,12 @@ node deploy/aws/deploy.mjs --status    # URL and stack state
 node deploy/aws/deploy.mjs --destroy --yes
 ```
 
-- **Sign-in:** the first deploy generates an access token, stores it in SSM Parameter Store (`/conjure/access-token`) and saves a copy to `.conjure-access-token` (git-ignored). With `CONJURE_ACCESS_TOKEN` set, every page and API call needs a session: people get one by signing in with Cumulus ID at `/login` (set `CID_OWNERS`, and `CONJURE_PUBLIC_URL` so the redirect is `<url>/auth/cid/callback`; `CID_ISSUER` can point at a mirror that loads in Russia). Scripts may still send the token as `Authorization: Bearer`; cross-site and non-JSON POSTs are refused.
+- **Sign-in:** the first deploy generates an access token, stores it in SSM Parameter Store (`/conjure/access-token`) and saves a copy to `.conjure-access-token` (git-ignored). With `CONJURE_ACCESS_TOKEN` set, every page and API call needs a session: people get one by signing in with Cumulus ID at `/login` (on AWS, put the owners' Cumulus IDs, comma-separated, in the SSM parameter `/conjure/cid-owners` and redeploy; elsewhere set `CID_OWNERS`, and `CONJURE_PUBLIC_URL` so the redirect is `<url>/auth/cid/callback`; `CID_ISSUER` can point at a mirror that loads in Russia). Scripts may still send the token as `Authorization: Bearer`; cross-site and non-JSON POSTs are refused.
 - **Live mode:** if `.env` has `ANTHROPIC_API_KEY`, the deploy stores it as `/conjure/anthropic-api-key`; without it the server runs in offline mock mode.
 - **Previews:** the preview host serves only a deliverable's own files (never `conjure.json` or `transcript.jsonl`) and needs no sign-in, so anyone with a deliverable's exact URL can open it. Folder names carry a random suffix.
 - **Data:** deliverables live on the instance's disk (`/var/lib/conjure`) and are deleted with the stack.
 - **No SSH:** port 22 is closed; use SSM Session Manager. The template (`deploy/aws/conjure.yaml`) builds its own VPC, so it doesn't depend on a default VPC.
-- **Android:** `adb shell am start -n com.conjure.app/.MainActivity --es url https://app.<ip>.sslip.io/`
+- **Android:** `adb shell am start -n com.conjure.app/.SetServer --es url https://app.<ip>.sslip.io/`
 
 ## Evaluate it
 

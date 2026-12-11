@@ -93,6 +93,25 @@ export function allowedUrl(raw) {
   return u;
 }
 
+/**
+ * A page's bytes as text, in the encoding it declares. Many Russian sites still send
+ * windows-1251 or KOI8-R, which read as UTF-8 would reach the model as noise.
+ * A byte order mark wins, then the Content-Type header, then the page's own <meta>.
+ */
+export function decodeBody(bytes, type = "") {
+  const bom = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? "utf-8" : null;
+  const header = /;\s*charset\s*=\s*"?([\w.:-]+)/i.exec(type)?.[1];
+  // The declaration has to be near the top, in ASCII, so the bytes can be searched as Latin-1.
+  const meta = /<meta\b[^<>]{0,200}?\bcharset\s*=\s*["']?\s*([\w.:-]+)/i.exec(bytes.subarray(0, 4096).toString("latin1"))?.[1];
+  for (const label of [bom, header, /^utf-16/i.test(meta ?? "") ? "utf-8" : meta]) {
+    if (!label) continue;
+    try {
+      return new TextDecoder(label).decode(bytes);
+    } catch { /* a charset nobody knows: try the next declaration */ }
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 /** One request, no redirects. Callers check the URL with allowedUrl first (exported for tests). */
 export function getOnce(u, signal) {
   return new Promise((resolve, reject) => {
@@ -126,15 +145,16 @@ export function getOnce(u, signal) {
       const stream = enc === "gzip" ? res.pipe(zlib.createGunzip()) : enc === "deflate" ? res.pipe(zlib.createInflate()) : enc === "br" ? res.pipe(zlib.createBrotliDecompress()) : res;
       const chunks = [];
       let size = 0;
+      const body = () => decodeBody(Buffer.concat(chunks), type);
       stream.on("data", (c) => {
         size += c.length;
         if (size > MAX_BYTES) {
           stream.destroy();
           req.destroy();
-          resolve({ body: Buffer.concat(chunks).toString("utf8"), type, truncated: true });
+          resolve({ body: body(), type, truncated: true });
         } else chunks.push(c);
       });
-      stream.on("end", () => resolve({ body: Buffer.concat(chunks).toString("utf8"), type }));
+      stream.on("end", () => resolve({ body: body(), type }));
       stream.on("error", reject);
       // pipe() doesn't pass a dropped connection on to the decompressor.
       if (stream !== res) res.on("error", reject);

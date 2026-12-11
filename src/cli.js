@@ -16,6 +16,7 @@ Usage:
 
 Options:
   --mock     run offline with the scripted test provider (never a default; live models only otherwise)
+  --flaw     with --mock, build in a bug first to show the repair loop
   --model    Claude model id (default claude-opus-5-5, or CONJURE_MODEL)
   --out      output directory for new builds (default ./conjured, or CONJURE_OUT)
   --geo      turn geo routing on and save that choice (default off)
@@ -32,17 +33,25 @@ for (const arg of process.argv.slice(2)) {
   else args.push(arg);
 }
 
-const { values, positionals } = parseArgs({
-  args,
-  allowPositionals: true,
-  options: {
-    mock: { type: "boolean" },
-    model: { type: "string" },
-    out: { type: "string" },
-    quiet: { type: "boolean", short: "q" },
-    help: { type: "boolean", short: "h" },
-  },
-});
+let parsed;
+try {
+  parsed = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      mock: { type: "boolean" },
+      flaw: { type: "boolean" },
+      model: { type: "string" },
+      out: { type: "string" },
+      quiet: { type: "boolean", short: "q" },
+      help: { type: "boolean", short: "h" },
+    },
+  });
+} catch (err) {
+  console.error(`Conjure: ${err.message}\n\n${HELP}`);
+  process.exit(1);
+}
+const { values, positionals } = parsed;
 
 const isRefine = positionals[0] === "refine";
 const isZip = positionals[0] === "zip";
@@ -121,7 +130,7 @@ if (isZip) {
 
 let provider;
 try {
-  provider = makeProvider({ mock: values.mock ? true : undefined, model: values.model });
+  provider = makeProvider({ mock: values.mock ? true : undefined, model: values.model, flaw: values.flaw });
 } catch (err) {
   console.error(err.message);
   process.exit(1);
