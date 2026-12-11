@@ -155,3 +155,18 @@ test("Gemma <thought> blocks are stripped, whole and streamed", async () => {
   const t = new ThoughtStripper();
   assert.equal(["No ", "thought"].map((d) => t.push(d)).join("") + t.end(), "No thought");
 });
+
+test("a failed list refresh keeps the models Google listed before", async () => {
+  let t = 1000;
+  let down = false;
+  const fetchImpl = async (url, init) => {
+    if (!String(url).includes("/models")) return ok(JSON.parse(init.body).model);
+    if (down) throw new Error("down");
+    return new Response(JSON.stringify({ models: LIST }), { status: 200 });
+  };
+  const r = new GoogleRouter({ env: { GEMINI_API_KEY: "k" }, fetchImpl, now: () => t });
+  assert.equal((await r.chat({ messages: [] })).model, "gemini-4-hydrogen");
+  down = true;
+  t += 7 * 3600_000;
+  assert.equal((await r.chat({ messages: [] })).model, "gemini-4-hydrogen");
+});

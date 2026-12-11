@@ -139,6 +139,7 @@ export class GoogleRouter {
     this.cool = new Map(); // model id -> until
     this.hostUntil = 0;
     this.ranked = null;
+    this.listed = null; // the last ranking that came from Google's own list
     this.rankedAt = -Infinity;
     this.rankedTtl = LIST_TTL_MS;
   }
@@ -169,6 +170,10 @@ export class GoogleRouter {
     } catch { /* list call failed: fall back below */ }
     if (ranked) {
       this.rankedTtl = LIST_TTL_MS;
+      this.listed = ranked;
+    } else if (this.listed) {
+      ranked = this.listed; // a failed refresh keeps the models that were listed before
+      this.rankedTtl = LIST_RETRY_MS;
     } else {
       let list = null;
       try {
