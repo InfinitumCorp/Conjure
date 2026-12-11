@@ -31,7 +31,9 @@ export function passages(text) {
   for (const para of String(text).split(/\n+/)) {
     const p = para.trim();
     if (p.length < 30) continue;
-    for (const piece of p.length > PASSAGE_CHARS ? p.match(/[^.!?…]+[.!?…]*\s*/g) ?? [p] : [p]) {
+    const sentences = p.length > PASSAGE_CHARS ? p.match(/[^.!?…]+[.!?…]*\s*/g) ?? [p] : [p];
+    // A table or list flattened into one "sentence" is cut anyway, or it would fill the model's prompt.
+    for (const piece of sentences.flatMap((x) => (x.length > PASSAGE_CHARS * 2 ? x.match(new RegExp(`[\\s\\S]{1,${PASSAGE_CHARS}}(?!\\S)|[\\s\\S]{1,${PASSAGE_CHARS}}`, "g")) : [x]))) {
       if (cur && cur.length + piece.length > PASSAGE_CHARS) {
         out.push(cur.trim());
         cur = "";
