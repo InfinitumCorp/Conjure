@@ -42,7 +42,7 @@ export class ClaudeProvider {
       model: this.model,
       max_tokens: 64000,
       system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-      messages,
+      messages: claudeMessages(messages),
       output_config,
     };
     if (tools?.length) params.tools = tools;
@@ -66,6 +66,22 @@ export class ClaudeProvider {
       }
     }
   }
+}
+
+/**
+ * A build that fails over to Claude brings its history with it. Another model server's tool
+ * calls can carry ids, names or unreadable arguments the API refuses, so make them valid.
+ */
+function claudeMessages(messages) {
+  const safe = (s) => String(s ?? "").replace(/[^a-zA-Z0-9_-]/g, "_") || "unknown";
+  const block = (b) => {
+    if (b.type === "tool_use") {
+      const isObject = b.input !== null && typeof b.input === "object" && !Array.isArray(b.input);
+      return { ...b, id: safe(b.id), name: safe(b.name).slice(0, 64), input: isObject ? b.input : {} };
+    }
+    return b.type === "tool_result" ? { ...b, tool_use_id: safe(b.tool_use_id) } : b;
+  };
+  return messages?.map((m) => (Array.isArray(m.content) ? { ...m, content: m.content.map(block) } : m));
 }
 
 /**
