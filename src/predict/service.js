@@ -158,7 +158,13 @@ export class PredictionService extends EventEmitter {
     const clean = storedGeo(geo);
     if (clean) rec.geo = clean;
     this.records.set(rec.id, rec);
-    await this.save(rec);
+    try {
+      await this.save(rec);
+    } catch (err) {
+      // The caller is told it failed, so it must not stay behind as "queued" for ever.
+      this.records.delete(rec.id);
+      throw err;
+    }
     this.queue.push(rec);
     this.emitUpdate(rec);
     this.pump();
