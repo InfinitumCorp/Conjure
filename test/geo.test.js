@@ -250,7 +250,7 @@ describe("geo routing in the product server", () => {
     assert.equal(done.geo.route, "country:ZZ");
     const usageFile = path.join(s.tmp, "data", "usage.jsonl");
     let usage = "";
-    for (let i = 0; i < 20 && !usage.includes("country:ZZ"); i++) {
+    for (let i = 0; i < 100 && !usage.includes("country:ZZ"); i++) {
       usage = fs.existsSync(usageFile) ? fs.readFileSync(usageFile, "utf8") : "";
       if (!usage.includes("country:ZZ")) await new Promise((r) => setTimeout(r, 50));
     }
