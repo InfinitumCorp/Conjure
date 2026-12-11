@@ -74,6 +74,8 @@ export function formatForecast(prediction) {
 }
 
 const sleep = (ms, signal) => new Promise((resolve, reject) => {
+  // An abort that already happened fires no event.
+  if (signal?.aborted) return reject(signal.reason ?? new Error("aborted"));
   const stop = () => { clearTimeout(t); reject(signal.reason ?? new Error("aborted")); };
   // Removed on wake: polling would otherwise pile up one listener per round on the same signal.
   const t = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms);
@@ -83,6 +85,23 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
 // Errors worth asking again about: the network dropped, or the server or a proxy had a bad moment.
 const transient = (err) => !(err instanceof ConjureApiError) || err.status >= 500 || err.status === 429;
 const POLL_RETRIES = 5;
+// A poll normally answers at once; one that hasn't by now is on a dead connection.
+const POLL_TIMEOUT_MS = 30_000;
+
+/** Runs `fn` with a signal that aborts with the caller's, or after `ms`. (AbortSignal.any needs Node 20.) */
+async function within(ms, signal, fn) {
+  const c = new AbortController();
+  const stop = () => c.abort(signal.reason);
+  if (signal?.aborted) stop();
+  else signal?.addEventListener("abort", stop, { once: true });
+  const t = setTimeout(() => c.abort(new ConjureApiError("Timed out waiting for the forecast", 504)), ms);
+  try {
+    return await fn(c.signal);
+  } finally {
+    clearTimeout(t);
+    signal?.removeEventListener("abort", stop);
+  }
+}
 
 /**
  * @param {{ url: string, key: string, fetch?: typeof fetch, timeoutMs?: number, pollMs?: number }} options
@@ -133,7 +152,8 @@ export function createConjure({ url, key, fetch: fetchImpl = globalThis.fetch, t
       for (;;) {
         let p;
         try {
-          p = await api.get(id, signal);
+          // Never longer than the time left to wait, or one hung request would outlast the limit.
+          p = await within(Math.max(1, Math.min(POLL_TIMEOUT_MS, until - Date.now())), signal, (s) => api.get(id, s));
           failures = 0;
         } catch (err) {
           // The forecast keeps running on the server, so a few failed polls don't give it up.
@@ -234,6 +254,9 @@ export function createConjureRoutes({ conjure, secret, prefix = "/api/conjure", 
       return reply(404, { error: "not found" });
     } catch (err) {
       if (err instanceof ConjureApiError) return reply(err.status === 429 ? 429 : 502, { error: err.message });
+      // fetch rejects with a TypeError when the server can't be reached. That is Conjure being
+      // down, and must not surface as a crash in the product's own request handler.
+      if (err instanceof TypeError || err?.name === "TimeoutError") return reply(502, { error: "Conjure couldn't be reached. Try again shortly." });
       throw err;
     }
   };
