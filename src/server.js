@@ -204,12 +204,16 @@ function principal(req) {
   return access.bySession(cookies(req)[COOKIE]);
 }
 
-/** Rejects cross-site writes: browsers send Origin on POST, and it must match this host. */
+/**
+ * Rejects cross-site writes: browsers send Origin on POST, and it must match this host, or the
+ * listed front hostname the request came through (another site can't add X-Forwarded-Host).
+ */
 function sameOrigin(req) {
   const origin = req.headers.origin;
   if (!origin) return true; // non-browser clients (curl, the CLI) send none
   try {
-    return new URL(origin).host === req.headers.host;
+    const { host } = new URL(origin);
+    return host === req.headers.host || host === publicHost(req);
   } catch {
     return false;
   }
