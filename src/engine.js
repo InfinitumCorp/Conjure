@@ -110,8 +110,12 @@ const TOOLS = [
 
 const RESERVED = new Set(["conjure.json", "transcript.jsonl"]);
 
-/** True when a model-supplied path lands on a reserved file, however it is spelled. */
-const isReserved = (p) => RESERVED.has(path.posix.normalize(p.replace(/\\/g, "/")).replace(/[. ]+$/, "").toLowerCase());
+/** True when a model-supplied path names a Conjure-owned file, however it is spelled (./x, a/../x, X on case-insensitive disks, trailing dots or spaces). */
+export function isReservedPath(p) {
+  if (typeof p !== "string") return false;
+  const norm = path.posix.normalize(p.replace(/\\/g, "/")).replace(/[. ]+$/, "").toLowerCase();
+  return RESERVED.has(norm);
+}
 
 // File system errors a model can cause with a bad path (reading a folder, writing under a file).
 const BAD_PATH = new Set(["ENOENT", "EISDIR", "ENOTDIR", "EEXIST", "ENAMETOOLONG", "EINVAL", "ERR_INVALID_ARG_VALUE"]);
@@ -123,7 +127,7 @@ function validateInput(name, input) {
   const str = (k) => typeof input[k] === "string" && input[k].length > 0;
   if (name === "write_file") {
     if (!(str("path") && typeof input.contents === "string")) return "write_file needs path and contents strings";
-    if (isReserved(input.path)) return `${input.path} is reserved for Conjure`;
+    if (isReservedPath(input.path)) return `${input.path} is reserved for Conjure`;
     return null;
   }
   if (name === "read_file") return str("path") ? null : "read_file needs a path string";
@@ -141,7 +145,7 @@ function plannedFiles(plan) {
   const files = new Set();
   for (const { path: raw } of plan.files) {
     const f = path.posix.normalize(raw.trim().replace(/\\/g, "/")).replace(/^\/+/, "");
-    if (f === "." || f.endsWith("/") || f === ".." || f.startsWith("../") || isReserved(f)) continue;
+    if (f === "." || f.endsWith("/") || f === ".." || f.startsWith("../") || isReservedPath(f)) continue;
     files.add(f);
   }
   return [...files];
