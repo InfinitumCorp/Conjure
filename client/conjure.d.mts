@@ -42,6 +42,8 @@ export interface PredictOptions {
   source?: string;
   agents?: number;
   rounds?: number;
+  /** The end user's address, for geo routing (sent by handleMention only when INFINITUM_GEO_ENABLED is set). */
+  clientIp?: string;
 }
 
 export declare function parseConjureMention(text: unknown): ConjureMention | null;
