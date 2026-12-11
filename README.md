@@ -91,7 +91,7 @@ adb reverse tcp:4317 tcp:4317 && adb reverse tcp:4318 tcp:4318
 npm start                                           # the app opens http://localhost:4317 on the phone
 ```
 
-To point the app at another server: use **Use this server** on its "Can't reach Conjure" screen, or `adb shell am start -n com.conjure.app/.MainActivity --es url http://host:4317/` (remembered). Zip downloads go to the phone's Downloads folder and carry the sign-in session.
+To point the app at another server: use **Use this server** on its "Can't reach Conjure" screen, or `adb shell am start -n com.conjure.app/.SetServer --es url http://host:4317/` (remembered; other apps can't use it). Zip downloads go to the phone's Downloads folder and carry the sign-in session.
 
 ## Deploy to AWS
 
@@ -109,7 +109,7 @@ node deploy/aws/deploy.mjs --destroy --yes
 - **Previews:** the preview host serves only a deliverable's own files (never `conjure.json` or `transcript.jsonl`) and needs no sign-in, so anyone with a deliverable's exact URL can open it. Folder names carry a random suffix.
 - **Data:** deliverables live on the instance's disk (`/var/lib/conjure`) and are deleted with the stack.
 - **No SSH:** port 22 is closed; use SSM Session Manager. The template (`deploy/aws/conjure.yaml`) builds its own VPC, so it doesn't depend on a default VPC.
-- **Android:** `adb shell am start -n com.conjure.app/.MainActivity --es url https://app.<ip>.sslip.io/`
+- **Android:** `adb shell am start -n com.conjure.app/.SetServer --es url https://app.<ip>.sslip.io/`
 
 ## Evaluate it
 

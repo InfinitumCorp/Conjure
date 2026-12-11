@@ -242,4 +242,4 @@ if (!ok) die(`${out.AppUrl} is not answering yet. First boot installs Node and g
 console.log(`\n✓ Conjure is live: ${out.AppUrl}`);
 console.log(`  previews: ${out.PreviewUrl}`);
 console.log(`  sign in with Cumulus ID (owners: SSM parameter /conjure/cid-owners, then redeploy); scripts can use the token in .conjure-access-token`);
-console.log(`  Android app: adb shell am start -n com.conjure.app/.MainActivity --es url ${out.AppUrl}/`);
+console.log(`  Android app: adb shell am start -n com.conjure.app/.SetServer --es url ${out.AppUrl}/`);
