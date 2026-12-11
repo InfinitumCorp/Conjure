@@ -3,6 +3,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import vm from "node:vm";
 
 function nodeCheck(file, root) {
   return new Promise((resolve) => {
@@ -24,14 +25,52 @@ function nodeCheck(file, root) {
   });
 }
 
+/** True when the code compiles as a classic browser script. Compiled only, never run. */
+function isClassicScript(code) {
+  try {
+    new vm.Script(code);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Syntax-checks JavaScript as the given kinds, passing if it is valid as any of them: "script"
+ * (classic browser script), "cjs" (Node CommonJS) or "mjs" (ES module). Each check runs on a copy
+ * whose extension fixes how Node reads it: for a plain .js file Node goes by the nearest
+ * package.json, which may be Conjure's own, so the same file passed in one folder and failed in
+ * another. A failure reports what the last kind tried said, under the file's own name.
+ */
+async function checkScript(workspace, name, code, kinds) {
+  if (kinds.includes("script") && isClassicScript(code)) return { ok: true, detail: "" };
+  const dir = path.join(workspace.root, ".conjure-check");
+  await fs.mkdir(dir, { recursive: true });
+  let result;
+  for (const ext of kinds.filter((k) => k !== "script")) {
+    // Written directly: these are our temp files, not the deliverable's, so its file limit doesn't apply.
+    const tmp = path.join(dir, `check.${ext}`);
+    await fs.writeFile(tmp, code);
+    result = await nodeCheck(tmp, workspace.root);
+    if (result.ok) return { ok: true, detail: "" };
+    result.detail = result.detail.split(path.join(".conjure-check", `check.${ext}`)).join(name);
+  }
+  return result;
+}
+
+/** A top-level import or export statement, so errors are reported as the module's. */
+const MODULE_SYNTAX = /^\s*(?:import\s*[\w{*"']|export\s)/m;
+
 function checkHtml(src) {
   const problems = [];
   if (!/<html[\s>]/i.test(src)) problems.push("missing <html> element");
   if (!/<\/html>\s*$/i.test(src.trim())) problems.push("document does not end with </html>");
-  if (!/<title>[^<]+<\/title>/i.test(src)) problems.push("missing or empty <title>");
+  if (!/<title(?:\s[^>]*)?>[^<]+<\/title>/i.test(src)) problems.push("missing or empty <title>");
   if (!/<meta[^>]+viewport/i.test(src)) problems.push("missing viewport meta tag");
-  const opens = (src.match(/<script\b/gi) || []).length;
-  const closes = (src.match(/<\/script>/gi) || []).length;
+  // Counted in the markup: "<script>" inside a script string or a comment opens nothing.
+  const markup = markupOnly(src);
+  const opens = (markup.match(/<script\b/gi) || []).length;
+  const closes = (markup.match(/<\/script\s*>/gi) || []).length;
   if (opens !== closes) problems.push(`unbalanced <script> tags (${opens} open, ${closes} close)`);
   return problems;
 }
@@ -42,7 +81,7 @@ const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#|$)/i; // http:, data:, mailto:, 
  * The page's markup: HTML comments removed and script bodies emptied. Links written inside a
  * script string ('<a href="' + url + '">') or commented out aren't references to files.
  */
-const markupOnly = (src) => src.replace(/<!--[\s\S]*?-->|(<script\b[^>]*>)[\s\S]*?<\/script>/gi, (_m, open) => (open ? `${open}</script>` : ""));
+const markupOnly = (src) => src.replace(/<!--[\s\S]*?-->|(<script\b[^>]*>)[\s\S]*?<\/script\s*>/gi, (_m, open) => (open ? `${open}</script>` : ""));
 
 /** Local references in an HTML file: src/href attributes. */
 function htmlRefs(html) {
@@ -98,10 +137,10 @@ function missingRefs(fromFile, refs, files) {
 
 function checkCss(src) {
   const problems = [];
-  const opens = (src.match(/\/\*/g) || []).length;
-  const closes = (src.match(/\*\//g) || []).length;
-  if (opens > closes) problems.push("unterminated /* comment");
-  const stripped = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, "");
+  // Comments and strings are removed in one pass, in the order they appear: comments don't nest,
+  // and a "/*" inside a string doesn't start one.
+  const stripped = src.replace(/\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'/g, " ");
+  if (stripped.includes("/*")) problems.push("unterminated /* comment");
   let depth = 0;
   for (const ch of stripped) {
     if (ch === "{") depth++;
@@ -114,7 +153,7 @@ function checkCss(src) {
 function extractInlineScripts(src) {
   const scripts = [];
   // Comments are matched too, so a commented-out script is skipped.
-  const re = /<!--[\s\S]*?-->|<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  const re = /<!--[\s\S]*?-->|<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
   let m;
   while ((m = re.exec(src))) {
     const attrs = m[1];
@@ -142,12 +181,14 @@ export async function verifyWorkspace(workspace, expected = []) {
   if (files.length === 0) results.push({ file: "*", check: "exists", ok: false, detail: "no files were written" });
 
   for (const f of files) {
-    const full = workspace.resolve(f);
     const ext = path.extname(f).toLowerCase();
     if (ext === ".js" || ext === ".mjs" || ext === ".cjs") {
-      const r = await nodeCheck(full, workspace.root);
+      const code = await workspace.read(f);
+      // A .js file may be a browser script, a Node script or a module; .cjs and .mjs say which.
+      const kinds = ext === ".js" ? ["script", ...(MODULE_SYNTAX.test(code) ? ["cjs", "mjs"] : ["mjs", "cjs"])] : [ext.slice(1)];
+      const r = await checkScript(workspace, f, code, kinds);
       results.push({ file: f, check: "js-syntax", ...r });
-      const missing = missingRefs(f, jsRefs(await workspace.read(f)), files);
+      const missing = missingRefs(f, jsRefs(code), files);
       if (missing.length) results.push({ file: f, check: "imports", ok: false, detail: `imports missing files: ${missing.join(", ")}` });
     } else if (ext === ".css") {
       const src = await workspace.read(f);
@@ -180,12 +221,9 @@ export async function verifyWorkspace(workspace, expected = []) {
       results.push({ file: f, check: "links", ok: missing.length === 0, detail: missing.length ? `points to missing files: ${missing.join(", ")}` : "" });
       const scripts = extractInlineScripts(src);
       for (let i = 0; i < scripts.length; i++) {
-        // Written directly: these are our temp files, not the deliverable's, so its file limit doesn't apply.
-        const tmp = path.join(workspace.root, ".conjure-check", `${path.basename(f)}.${i}.${scripts[i].module ? "mjs" : "js"}`);
-        await fs.mkdir(path.dirname(tmp), { recursive: true });
-        await fs.writeFile(tmp, scripts[i].code);
-        const r = await nodeCheck(tmp, workspace.root);
-        results.push({ file: `${f}#script${i + 1}`, check: "js-syntax", ...r });
+        const name = `${f}#script${i + 1}`;
+        const r = await checkScript(workspace, name, scripts[i].code, scripts[i].module ? ["mjs"] : ["script", "cjs"]);
+        results.push({ file: name, check: "js-syntax", ...r });
       }
     }
   }
