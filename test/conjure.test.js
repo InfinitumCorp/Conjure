@@ -38,7 +38,7 @@ test("verify -> repair loop fixes an injected bug", async () => {
 
 test("workspace rejects paths that escape the root", async () => {
   const ws = await new Workspace(await tmp()).init();
-  for (const bad of ["../evil.txt", "..\\evil.txt", "/etc/passwd", "C:\\Windows\\x", ""]) {
+  for (const bad of ["../evil.txt", "..\\evil.txt", "/etc/passwd", "C:\\Windows\\x", "", "a" + String.fromCharCode(0) + "b", "nul", "dir/CON.txt", "com1"]) {
     await assert.rejects(ws.write(bad, "x"), WorkspaceError, `should reject ${JSON.stringify(bad)}`);
   }
   assert.equal(await ws.write("nested/ok.txt", "hi"), "nested/ok.txt");

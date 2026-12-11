@@ -108,7 +108,7 @@ const SPACE_RE = /^k_[0-9a-f]{24}$/;
 function confined(root, rel) {
   const target = path.resolve(root, rel);
   const r = path.relative(root, target);
-  return r && !r.startsWith("..") && !path.isAbsolute(r) ? target : null;
+  return r && r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r) ? target : null;
 }
 
 async function serveFile(res, file) {
@@ -297,7 +297,7 @@ async function handleLogin(req, res, url) {
 }
 
 function logout(req, res) {
-  const secure = req.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+  const secure = isSecure(req) ? "; Secure" : "";
   res.writeHead(303, {
     location: "/login",
     "set-cookie": [

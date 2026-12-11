@@ -223,3 +223,28 @@ test("<tool_call> text is left alone when no tools were offered", async () => {
   assert.equal(out.stop_reason, "end_turn");
   assert.deepEqual(out.content, [{ type: "text", text: raw }]);
 });
+
+test("malformed tool-call arguments surface as a null input, not a silent {}", async () => {
+  const call = (args) => ({ choices: [{ message: { tool_calls: [{ id: "c", function: { name: "write_file", arguments: args } }] } }] });
+  for (const bad of ['{"path": "a.txt", "contents": "tru', "[1,2]", "5"]) {
+    const { p } = make({}, () => call(bad));
+    const out = await p.turn({ system: "s", messages: [{ role: "user", content: "go" }] });
+    assert.equal(out.content[0].input, null, bad);
+  }
+  const ok = make({}, () => call('{"path":"a"}'));
+  assert.deepEqual((await ok.p.turn({ system: "s", messages: [{ role: "user", content: "go" }] })).content[0].input, { path: "a" });
+});
+
+test("timeout still applies when the caller passes an abort signal", async () => {
+  const fetchImpl = (url, init) =>
+    new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+  const p = new OpenWeightsProvider({ baseUrl: "http://m/v1", fetchImpl, timeoutMs: 30 });
+  const ctl = new AbortController();
+  await assert.rejects(p.turn({ system: "s", messages: [{ role: "user", content: "x" }], signal: ctl.signal }));
+  // and the caller's signal still aborts it
+  const p2 = new OpenWeightsProvider({ baseUrl: "http://m/v1", fetchImpl, timeoutMs: 60_000 });
+  const c2 = new AbortController();
+  const pending = p2.turn({ system: "s", messages: [{ role: "user", content: "x" }], signal: c2.signal });
+  c2.abort(new Error("stop"));
+  await assert.rejects(pending, /stop/);
+});

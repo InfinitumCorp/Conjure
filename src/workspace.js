@@ -7,6 +7,7 @@ const MAX_FILE_BYTES = 512 * 1024;
 const MAX_FILES = 60;
 // Conjure's own records, which don't count toward the file limit.
 const RECORDS = new Set(["conjure.json", "transcript.jsonl"]);
+const RESERVED_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 
 export class Workspace {
   constructor(root) {
@@ -21,6 +22,11 @@ export class Workspace {
   resolve(relPath) {
     if (typeof relPath !== "string" || relPath.trim() === "") {
       throw new WorkspaceError("path must be a non-empty string");
+    }
+    if (relPath.includes(String.fromCharCode(0))) throw new WorkspaceError("path contains a null byte");
+    // Windows device names (CON, NUL, COM1...) open a device, not a file, and break the zip on Windows.
+    if (relPath.split(/[\\/]+/).some((seg) => RESERVED_NAME.test(seg))) {
+      throw new WorkspaceError(`reserved file name: ${relPath}`);
     }
     // Treat "\" as a separator on every OS, so "..\x" cannot escape on Linux,
     // and reject drive-letter and rooted paths outright.

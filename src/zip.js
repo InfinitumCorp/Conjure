@@ -5,6 +5,9 @@ import path from "node:path";
 import { Workspace } from "./workspace.js";
 
 function dosDateTime(d) {
+  // DOS dates start in 1980 and end in 2107; clamp so a bad clock cannot corrupt the header.
+  if (!(d instanceof Date) || Number.isNaN(d.getTime()) || d.getFullYear() < 1980) d = new Date(1980, 0, 1);
+  else if (d.getFullYear() > 2107) d = new Date(2107, 11, 31);
   const time = (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2);
   const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
   return { time, date };
