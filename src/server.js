@@ -526,7 +526,8 @@ async function handleV1(req, res, url, who) {
   if (!id && req.method === "POST") {
     let body;
     try {
-      body = await readJson(req, 64 * 1024);
+      // Room for 30,000 characters of context in any language: a character can be six bytes as JSON.
+      body = await readJson(req, 256 * 1024);
     } catch {
       return json(res, 400, { error: "invalid JSON" });
     }

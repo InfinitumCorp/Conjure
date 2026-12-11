@@ -270,7 +270,8 @@ export async function toWebRequest(req, base = "http://localhost") {
     let size = 0;
     for await (const c of req) {
       size += c.length;
-      if (size > 64 * 1024) throw new Error("body too large");
+      // Room for the longest text and context the routes accept, in any language.
+      if (size > 512 * 1024) throw new Error("body too large");
       chunks.push(c);
     }
     body = Buffer.concat(chunks);
