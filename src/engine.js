@@ -132,6 +132,21 @@ function validateInput(name, input) {
   return `unknown tool ${name}`;
 }
 
+/**
+ * The files a plan promises, spelled the way the workspace lists them. A planner may write
+ * "./a.js", "/a.js" or "src\\a.js", or list a folder; as written, those could never be found
+ * and the build would fail its checks however good it was.
+ */
+function plannedFiles(plan) {
+  const files = new Set();
+  for (const { path: raw } of plan.files) {
+    const f = path.posix.normalize(raw.trim().replace(/\\/g, "/")).replace(/^\/+/, "");
+    if (f === "." || f.endsWith("/") || f === ".." || f.startsWith("../") || isReserved(f)) continue;
+    files.add(f);
+  }
+  return [...files];
+}
+
 export function slugify(s) {
   return (s || "conjured").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "conjured";
 }
@@ -219,8 +234,9 @@ async function forge({ provider, workspace, expected, firstMessage, maxTurns, ma
     }
     const toolUses = msg.content.filter((b) => b.type === "tool_use");
     if (toolUses.length === 0) {
-      // Model stopped without calling finish; verify what exists.
-      messages.push({ role: "assistant", content: msg.content });
+      // Model stopped without calling finish; verify what exists. The API refuses an empty
+      // message in the history, which a turn with nothing in it would otherwise leave.
+      messages.push({ role: "assistant", content: msg.content.length ? msg.content : [{ type: "text", text: "(no reply)" }] });
       report = await verifyWorkspace(workspace, expected);
       emit({ type: "verify", report });
       if (report.ok || repairs >= maxRepairs) break;
@@ -359,7 +375,7 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
     emit({ type: "plan", plan });
 
     workspace = await new Workspace(path.join(outDir, `${slugify(plan.name)}-${Date.now().toString(36)}`)).init();
-    const expected = plan.files.map((f) => f.path.replace(/^\.\//, "")).filter((f) => !RESERVED.has(f));
+    const expected = plannedFiles(plan);
 
     // ---- 2-3. Forge, verify, repair -------------------------------------
     emit({ type: "phase", phase: "forge", workspace: workspace.root });
