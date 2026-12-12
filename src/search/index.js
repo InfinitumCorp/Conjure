@@ -30,10 +30,16 @@ const CACHE_MS = 10 * 60_000;
 const CACHE_MAX = 200;
 
 export class SearchService {
-  /** @param {{ search?: Function, fetchPage?: Function, complete?: Function, configured?: () => boolean }} [deps] tests swap these */
+  /**
+   * @param {{ search?: Function, fetchPage?: Function, complete?: Function, configured?: () => boolean,
+   *   research?: typeof research, now?: () => number, cacheMs?: number, cacheMax?: number }} [deps] tests swap these
+   */
   constructor(deps = {}) {
     this.deps = deps;
-    this.cache = new Map();
+    this.now = deps.now ?? Date.now;
+    this.cacheMs = deps.cacheMs ?? CACHE_MS;
+    this.cacheMax = Math.max(1, deps.cacheMax ?? CACHE_MAX);
+    this.cache = new Map(); // question -> { at, result }; insertion order = least recently stored first
   }
 
   get configured() {
@@ -58,13 +64,15 @@ export class SearchService {
     if (!complete) throw Object.assign(new Error("Web search needs a live model; this server is in offline mode."), { status: 503 });
     const key = `${fresh ? "f:" : ""}${String(question).trim().toLowerCase().replace(/\s+/g, " ")}`;
     const hit = this.cache.get(key);
-    if (hit && Date.now() - hit.at < CACHE_MS) {
-      const r = { ...hit.result, cached: true };
+    if (hit && this.now() - hit.at < this.cacheMs) {
+      // A copy, so a caller that edits its answer can't change what the next caller is served.
+      const r = { ...structuredClone(hit.result), cached: true };
       onEvent({ type: "sources", sources: r.sources });
       onEvent({ type: "answer", ...r });
       return r;
     }
-    const result = await research(question, {
+    if (hit) this.cache.delete(key); // expired
+    const result = await (this.deps.research ?? research)(question, {
       complete,
       search: this.deps.search ?? ((q, o) => webSearch(q, o)),
       fetchPage: this.deps.fetchPage ?? fetchPage,
@@ -72,8 +80,12 @@ export class SearchService {
       signal,
       fresh,
     });
-    this.cache.set(key, { at: Date.now(), result });
-    if (this.cache.size > CACHE_MAX) this.cache.delete(this.cache.keys().next().value);
+    // Re-insert so a refreshed answer moves to the newest slot instead of keeping its old place at the front.
+    this.cache.delete(key);
+    this.cache.set(key, { at: this.now(), result: structuredClone(result) });
+    const t = this.now();
+    for (const [k, e] of this.cache) if (t - e.at >= this.cacheMs) this.cache.delete(k);
+    while (this.cache.size > this.cacheMax) this.cache.delete(this.cache.keys().next().value);
     return result;
   }
 
