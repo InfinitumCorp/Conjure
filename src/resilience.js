@@ -47,7 +47,29 @@ export class CircuitBreaker {
   }
 }
 
-const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Waits `ms`, ending early (rejecting with the abort reason) when `signal` aborts. */
+const sleepMs = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason ?? new Error('aborted'));
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason ?? new Error('aborted'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+
+/** Give back the connection held by a response nobody will read. */
+const discard = (res) => {
+  try {
+    res?.body?.cancel?.().catch(() => {});
+  } catch {
+    // A locked or already-used body has nothing left to release.
+  }
+};
 const trim = (u) => String(u).trim().replace(/\/+$/, '');
 
 /** Comma-separated base URLs -> clean list. */
@@ -92,34 +114,53 @@ export class EndpointPool {
         if (init.signal.reason?.name === 'TimeoutError') breaker.failure();
         else breaker.release();
       };
-      for (let attempt = 0; attempt <= this.retries; attempt++) {
-        if (init.signal?.aborted) {
-          abandon();
-          throw init.signal.reason ?? new Error('aborted');
-        }
+      // Cancelled while backing off: stop now rather than sit out the wait and send again.
+      const wait = async (ms) => {
         try {
-          const res = await fetchImpl(`${url}${path}`, init);
-          if (!RETRYABLE_STATUS.has(res.status)) {
-            breaker.success();
-            return res;
-          }
-          lastRes = res;
-          lastErr = null;
-          if (attempt < this.retries) {
-            await this.sleep(retryDelayMs(attempt, { baseMs: this.baseMs, maxMs: this.maxMs, random: this.random, retryAfterMs: parseRetryAfter(res.headers?.get?.('retry-after')) }));
-            continue;
-          }
+          await this.sleep(ms, init.signal);
+        } catch (err) {
+          if (!init.signal?.aborted) throw err;
+        }
+      };
+      const stopIfAborted = () => {
+        if (!init.signal?.aborted) return;
+        discard(lastRes);
+        abandon();
+        throw init.signal.reason ?? new Error('aborted');
+      };
+      for (let attempt = 0; attempt <= this.retries; attempt++) {
+        stopIfAborted();
+        let res;
+        try {
+          res = await fetchImpl(`${url}${path}`, init);
         } catch (err) {
           if (init.signal?.aborted) {
+            discard(lastRes);
             abandon();
             throw err;
           }
+          discard(lastRes);
           lastErr = err;
           lastRes = null;
           if (attempt < this.retries) {
-            await this.sleep(retryDelayMs(attempt, { baseMs: this.baseMs, maxMs: this.maxMs, random: this.random }));
+            await wait(retryDelayMs(attempt, { baseMs: this.baseMs, maxMs: this.maxMs, random: this.random }));
             continue;
           }
+          breaker.failure();
+          continue;
+        }
+        if (!RETRYABLE_STATUS.has(res.status)) {
+          discard(lastRes);
+          breaker.success();
+          return res;
+        }
+        // Only the newest error reply is kept for the caller; release the one it replaces.
+        discard(lastRes);
+        lastRes = res;
+        lastErr = null;
+        if (attempt < this.retries) {
+          await wait(retryDelayMs(attempt, { baseMs: this.baseMs, maxMs: this.maxMs, random: this.random, retryAfterMs: parseRetryAfter(res.headers?.get?.('retry-after')) }));
+          continue;
         }
         breaker.failure();
       }
