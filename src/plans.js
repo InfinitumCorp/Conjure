@@ -48,12 +48,13 @@ export function conjurePlanFrom(me) {
  * Never throws: when the hub can't be reached it keeps the last answer, or falls back to Free.
  */
 export class PlanLookup {
-  constructor({ hub = DEFAULT_HUB, fetchImpl = fetch, ttlMs = 5 * 60_000, env = process.env } = {}) {
+  constructor({ hub = DEFAULT_HUB, fetchImpl = fetch, ttlMs = 5 * 60_000, env = process.env, maxEntries = 10_000 } = {}) {
     this.hub = String(hub || DEFAULT_HUB).replace(/\/+$/, "");
     this.fetch = fetchImpl;
     this.ttlMs = ttlMs;
     this.table = planTable(env);
-    this.cache = new Map(); // user id -> { plan, at, status }
+    this.cache = new Map(); // user id -> { plan, at, status }; insertion order = least recently stored first
+    this.maxEntries = Math.max(1, Math.floor(Number(maxEntries)) || 10_000);
   }
 
   /** Links people follow to subscribe or manage billing. `returnUrl` must be a Conjure origin the hub accepts. */
@@ -83,6 +84,10 @@ export class PlanLookup {
     } catch {
       return this.remember(userId, hit?.plan ?? "conjure_free", "unavailable", 60_000);
     }
+    if (res.status === 401 || !res.ok) {
+      // Nothing is read from these replies; release the connection instead of leaving the body pending.
+      try { await res.body?.cancel(); } catch { /* already closed */ }
+    }
     if (res.status === 401) return this.remember(userId, "conjure_free", "signin");
     if (!res.ok) return this.remember(userId, hit?.plan ?? "conjure_free", "unavailable", 60_000);
     const me = await res.json().catch(() => null);
@@ -98,7 +103,11 @@ export class PlanLookup {
 
   remember(userId, plan, status, ttl) {
     // Shorter memory for failures, so a recovered hub is asked again soon.
+    // Re-insert so the Map stays ordered by last store, then drop the oldest entries past the cap:
+    // one entry per person who ever signed in would otherwise grow without bound.
+    this.cache.delete(userId);
     this.cache.set(userId, { plan, status, at: Date.now() - (ttl ? this.ttlMs - ttl : 0) });
+    while (this.cache.size > this.maxEntries) this.cache.delete(this.cache.keys().next().value);
     return { plan: this.table[plan], status };
   }
 }
