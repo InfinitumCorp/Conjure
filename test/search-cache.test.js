@@ -60,3 +60,88 @@ describe("search answer cache", () => {
     assert.match(third.answer, /^answer to delta/);
   });
 });
+
+describe("concurrent identical searches", () => {
+  function gated() {
+    const runs = [];
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const svc = new SearchService({
+      configured: () => true,
+      complete: async () => "",
+      research: async (q, { onEvent, signal }) => {
+        const run = { q, signal };
+        runs.push(run);
+        onEvent({ type: "sources", sources: [{ n: 1, url: "https://example.com/" }] });
+        await Promise.race([gate, new Promise((_, rej) => signal.addEventListener("abort", () => rej(signal.reason), { once: true }))]);
+        onEvent({ type: "answer", answer: `answer ${runs.length}` });
+        return { question: q, answer: `answer ${runs.length}`, sources: [{ n: 1, url: "https://example.com/" }] };
+      },
+    });
+    return { svc, runs, release: () => release() };
+  }
+
+  test("share one research run and each get their own copy", async () => {
+    const { svc, runs, release } = gated();
+    const a = svc.ask("Same  Question");
+    const b = svc.ask("same question");
+    await new Promise((r) => setImmediate(r));
+    assert.equal(runs.length, 1);
+    release();
+    const [ra, rb] = await Promise.all([a, b]);
+    assert.equal(ra.answer, "answer 1");
+    assert.equal(rb.answer, "answer 1");
+    ra.sources[0].url = "https://evil.example/";
+    assert.equal(rb.sources[0].url, "https://example.com/");
+    assert.equal(svc.inflight.size, 0);
+  });
+
+  test("a late joiner gets the events it missed plus the rest", async () => {
+    const { svc, release } = gated();
+    const a = svc.ask("q");
+    await new Promise((r) => setImmediate(r));
+    const seen = [];
+    const b = svc.ask("q", { onEvent: (e) => seen.push(e.type) });
+    release();
+    await Promise.all([a, b]);
+    assert.deepEqual(seen, ["sources", "answer"]);
+  });
+
+  test("one caller cancelling leaves the others running", async () => {
+    const { svc, runs, release } = gated();
+    const ac = new AbortController();
+    const a = svc.ask("q", { signal: ac.signal });
+    const b = svc.ask("q");
+    await new Promise((r) => setImmediate(r));
+    ac.abort();
+    await assert.rejects(a, { name: "AbortError" });
+    assert.equal(runs[0].signal.aborted, false, "shared run keeps going for the other caller");
+    release();
+    assert.equal((await b).answer, "answer 1");
+  });
+
+  test("the run is cancelled once every caller has left, and a new ask starts fresh", async () => {
+    const { svc, runs, release } = gated();
+    const ac1 = new AbortController();
+    const ac2 = new AbortController();
+    const a = svc.ask("q", { signal: ac1.signal });
+    const b = svc.ask("q", { signal: ac2.signal });
+    await new Promise((r) => setImmediate(r));
+    ac1.abort();
+    ac2.abort();
+    await assert.rejects(a, { name: "AbortError" });
+    await assert.rejects(b, { name: "AbortError" });
+    assert.equal(runs[0].signal.aborted, true);
+    const c = svc.ask("q");
+    await new Promise((r) => setImmediate(r));
+    assert.equal(runs.length, 2, "did not join the cancelled run");
+    release();
+    assert.equal((await c).answer, "answer 2");
+  });
+
+  test("an already-aborted signal is refused without starting research", async () => {
+    const { svc, runs } = gated();
+    await assert.rejects(svc.ask("q", { signal: AbortSignal.abort() }), { name: "AbortError" });
+    assert.equal(runs.length, 0);
+  });
+});
