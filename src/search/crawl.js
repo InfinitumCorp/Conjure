@@ -4,6 +4,7 @@
 // Conjure itself listens on localhost. So a page is only fetched from a public address. The address is
 // checked when the socket connects (the DNS answer actually used, so a rebinding DNS server can't swap
 // it), and again on every redirect. Pages are capped in size and time, and only HTML or text is read.
+// Pages are always fetched directly: an environment proxy would resolve the name itself, unchecked.
 import http from "node:http";
 import https from "node:https";
 import dns from "node:dns";
@@ -14,6 +15,8 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const TIMEOUT_MS = 8000;
 const MAX_REDIRECTS = 4;
 const UA = "ConjureBot/1.0 (+https://conjure.infinitumcorporation.ai; Infinitum Corporation research)";
+// Not the global agents: with NODE_USE_ENV_PROXY those send requests through HTTP(S)_PROXY.
+const AGENTS = { "http:": new http.Agent(), "https:": new https.Agent() };
 
 function ipv6Groups(ip) {
   let s = String(ip).toLowerCase().replace(/%.*$/, "");
@@ -118,6 +121,7 @@ export function getOnce(u, signal) {
     const lib = u.protocol === "https:" ? https : http;
     const req = lib.request(u, {
       method: "GET",
+      agent: AGENTS[u.protocol],
       lookup: guardedLookup,
       signal,
       headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml,text/plain;q=0.8", "accept-encoding": "gzip, deflate, br", "accept-language": "ru,en;q=0.8" },
