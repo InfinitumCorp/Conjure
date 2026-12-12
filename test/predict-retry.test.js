@@ -59,3 +59,43 @@ test("a network failure is not reported as a timeout", async () => {
     globalThis.fetch = real;
   }
 });
+
+test("a caller that gives up mid-wait is not kept waiting and nothing more is sent", async () => {
+  const send = script(reply(503, {}, { "retry-after": "20" }), reply(200));
+  const ctl = new AbortController();
+  const started = Date.now();
+  setTimeout(() => ctl.abort(), 20);
+  await assert.rejects(sendWithRetry(send, { baseMs: 1, signal: ctl.signal }), { name: "AbortError" });
+  assert.ok(Date.now() - started < 5000, "the 20 s Retry-After wait should end at the abort");
+  assert.equal(send.calls, 1);
+});
+
+test("an already-cancelled call is not retried", async () => {
+  const ctl = new AbortController();
+  ctl.abort();
+  const first = reply(503);
+  const send = script(first, reply(200));
+  assert.equal(await sendWithRetry(send, { baseMs: 1, signal: ctl.signal }), first);
+  assert.equal(send.calls, 1);
+  const dropped = script(new TypeError("fetch failed"), reply(200));
+  await assert.rejects(sendWithRetry(dropped, { baseMs: 1, signal: ctl.signal }), TypeError);
+  assert.equal(dropped.calls, 1);
+});
+
+test("a response that is retried has its body released", async () => {
+  const first = reply(503, { error: "busy" });
+  const send = script(first, reply(200));
+  assert.equal((await sendWithRetry(send, { baseMs: 1 })).status, 200);
+  await new Promise((r) => setImmediate(r));
+  assert.ok(first.bodyUsed || first.body?.locked === false, "body is cancelled or consumed");
+  await assert.rejects(first.text(), TypeError);
+});
+
+test("a forecast step cancelled during a back-off stops without a second request", async () => {
+  const send = script(reply(429, {}, { "retry-after": "20" }), said("late"));
+  const complete = openaiComplete({ baseUrl: "http://model/v1", model: "m", google: null, fetchImpl: send, retryBaseMs: 1 });
+  const ctl = new AbortController();
+  setTimeout(() => ctl.abort(), 20);
+  await assert.rejects(complete("write", "something", { signal: ctl.signal }));
+  assert.equal(send.calls, 1);
+});

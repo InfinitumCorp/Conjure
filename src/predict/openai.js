@@ -50,7 +50,7 @@ async function claudeChat({ apiKey, model }, body, { fetchImpl, signal, retryBas
     headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
     body: JSON.stringify(toAnthropic(body, model)),
     signal: withTimeout(signal, TIMEOUT_MS),
-  }), { baseMs: retryBaseMs });
+  }), { baseMs: retryBaseMs, signal });
   return res.ok ? asResponse(fromAnthropic(await res.json(), model)) : res;
 }
 
@@ -84,7 +84,7 @@ async function chat({ baseUrl, model, apiKey, fetchImpl = fetch, google, custom,
     headers,
     body: JSON.stringify({ model, ...(REASONING ? { reasoning_effort: REASONING } : {}), ...body, max_tokens: withThinking(body.max_tokens) }),
     signal: withTimeout(signal, TIMEOUT_MS),
-  }), { baseMs: retryBaseMs });
+  }), { baseMs: retryBaseMs, signal });
 }
 
 const JSON_RETRIES = 2;

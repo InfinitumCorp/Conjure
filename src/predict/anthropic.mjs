@@ -55,7 +55,7 @@ export function anthropicRouter({ apiKey, model, fetchImpl, maxTokens = 3000, re
           signal: withTimeout(signal, TIMEOUT_MS),
         });
         // A translator passed as fetchImpl retries its own server calls.
-        res = fetchImpl ? await send() : await sendWithRetry(send, { baseMs: retryBaseMs });
+        res = fetchImpl ? await send() : await sendWithRetry(send, { baseMs: retryBaseMs, signal });
       } catch (err) {
         const why = err?.name === "TimeoutError" ? "timed out" : err?.cause?.code || err?.message || "network error";
         throw new AiError(`the model did not answer (${why})`);
