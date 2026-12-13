@@ -97,7 +97,11 @@ export async function modelUsage({ baseUrl = (process.env.CONJURE_LLM_URL || "")
       headers: { ...(await authHeaders(apiKey)), ...ACCESS },
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      // Nothing is read from a refusal; release the connection instead of leaving the body pending.
+      try { await res.body?.cancel(); } catch { /* already closed */ }
+      return null;
+    }
     const u = await res.json();
     return typeof u?.used === "number" && typeof u?.limit === "number" ? u : null;
   } catch {

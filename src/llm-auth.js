@@ -20,7 +20,11 @@ async function vmToken({ fetchImpl = fetch, now = Date.now } = {}) {
   pending ??= (async () => {
     try {
       const res = await fetchImpl(METADATA_URL, { headers: { "metadata-flavor": "Google" }, signal: AbortSignal.timeout(5000) });
-      if (!res.ok) throw new Error(`metadata service answered ${res.status}`);
+      if (!res.ok) {
+        // Nothing is read from a refusal; release the connection instead of leaving the body pending.
+        try { await res.body?.cancel(); } catch { /* already closed */ }
+        throw new Error(`metadata service answered ${res.status}`);
+      }
       const body = await res.json();
       if (typeof body?.access_token !== "string" || !body.access_token) throw new Error("no access_token in the answer");
       cached = { token: body.access_token, expiresAt: now() + Math.max(60, Number(body.expires_in) || 0) * 1000 };
