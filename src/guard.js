@@ -1,6 +1,7 @@
 // Guessing lockout: an address that sends too many wrong tokens, keys or session
 // cookies is refused for a while, so staff tokens and product keys can't be
 // brute-forced through the API.
+import net from "node:net";
 
 /** The client's address. Behind the local proxy (Caddy on AWS, nginx in Russia), both of which
  * overwrite X-Forwarded-For with the real client, the last entry is the client; otherwise the
@@ -15,6 +16,22 @@ export function clientIp(req) {
   return socket || "unknown";
 }
 
+/** What wrong guesses are counted against. One IPv6 subscriber holds a whole /64 and can use a new
+ * address for every request, so IPv6 counts by /64. IPv4, also when written as IPv6, counts by address. */
+export function guessKey(ip) {
+  const bare = String(ip).split("%")[0];
+  if (!net.isIPv6(bare)) return ip;
+  // The URL parser writes every spelling one way: lower-case hex groups, one "::" at most.
+  const [head, tail] = new URL(`http://[${bare}]`).hostname.slice(1, -1).split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  if (groups.slice(0, 5).every((g) => g === "0") && groups[5] === "ffff") {
+    return groups.slice(6).flatMap((g) => [parseInt(g, 16) >> 8, parseInt(g, 16) & 255]).join(".");
+  }
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
 export class GuessGuard {
   /** @param {{maxFailures?: number, windowMs?: number, lockMs?: number, maxEntries?: number, now?: () => number}} [o] */
   constructor({ maxFailures = 10, windowMs = 15 * 60_000, lockMs = 15 * 60_000, maxEntries = 10_000, now = Date.now } = {}) {
@@ -25,7 +42,7 @@ export class GuessGuard {
 
   /** Seconds until this address may try again, or 0 when it isn't locked out. */
   retryAfter(ip) {
-    const e = this.entries.get(ip);
+    const e = this.entries.get(guessKey(ip));
     if (!e || e.until <= this.now()) return 0;
     return Math.ceil((e.until - this.now()) / 1000);
   }
@@ -33,19 +50,20 @@ export class GuessGuard {
   /** Record one wrong credential; returns true when this failure locks the address out. */
   fail(ip) {
     const t = this.now();
-    let e = this.entries.get(ip);
+    const key = guessKey(ip);
+    let e = this.entries.get(key);
     if (!e || t - e.first > this.windowMs) e = { count: 0, first: t, until: 0 };
     e.count++;
     if (e.count >= this.maxFailures) e.until = t + this.lockMs;
-    this.entries.delete(ip); // re-insert so the Map stays ordered oldest first
-    this.entries.set(ip, e);
+    this.entries.delete(key); // re-insert so the Map stays ordered oldest first
+    this.entries.set(key, e);
     if (this.entries.size > this.maxEntries) this.prune();
     return e.until > t;
   }
 
   /** A right credential wipes the slate for that address. */
   succeed(ip) {
-    this.entries.delete(ip);
+    this.entries.delete(guessKey(ip));
   }
 
   /** Drop expired entries, then the oldest ones, so memory stays bounded under a flood. */
