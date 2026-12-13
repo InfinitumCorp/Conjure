@@ -26,6 +26,21 @@ export const EXCLUDE = /embed|tts|image|imagen|nano-banana|lyria|omni|transcribe
 // Cool-down lengths. A zero-quota 429 means the free tier has no quota for that model at all (Pro).
 const COOL_QUOTA_ZERO_MS = 24 * 3600_000;
 const COOL_BUSY_MS = 60_000;
+const COOL_RETRY_AFTER_MAX_MS = 3600_000; // a hostile or buggy Retry-After must not bench a model for days
+
+/** Retry-After (delta-seconds or HTTP-date) in ms, capped at one hour; null when absent or unusable. */
+export function retryAfterMs(value, now = Date.now()) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  let ms = null;
+  if (/^\d+(\.\d+)?$/.test(raw)) ms = Number(raw) * 1000;
+  else {
+    const at = Date.parse(raw);
+    if (Number.isFinite(at)) ms = at - now;
+  }
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  return Math.min(ms, COOL_RETRY_AFTER_MAX_MS);
+}
 const ZERO_QUOTA = /limit:\s*0\b|"?quotaValue"?\s*[:=]\s*"?0"?(?![\d.])|check your plan and billing/i;
 
 export class GoogleUnavailable extends Error {
@@ -166,6 +181,8 @@ export class GoogleRouter {
       } else if (res.status === 400) {
         const t = await res.text().catch(() => "");
         if (/location is not supported/i.test(t)) this.hostUntil = this.now() + HOST_GEO_MS;
+      } else {
+        await res.body?.cancel?.().catch(() => {}); // release the socket
       }
     } catch { /* list call failed: fall back below */ }
     if (ranked) {
@@ -241,10 +258,9 @@ export class GoogleRouter {
         this.hostUntil = this.now() + HOST_GEO_MS; // geo-block: do not retry (or route around it)
         break;
       }
-      const retryAfter = Number(res.headers?.get?.("retry-after"));
       if (res.status === 429) {
-        // Zero quota (the free tier has no Pro): not coming back today. Otherwise honour Retry-After.
-        const ms = ZERO_QUOTA.test(text) ? COOL_QUOTA_ZERO_MS : Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : COOL_BUSY_MS;
+        // Zero quota (the free tier has no Pro): not coming back today. Otherwise honour Retry-After (capped).
+        const ms = ZERO_QUOTA.test(text) ? COOL_QUOTA_ZERO_MS : retryAfterMs(res.headers?.get?.("retry-after")) ?? COOL_BUSY_MS;
         this.coolDown(model, ms);
       } else if (res.status === 503) this.coolDown(model, COOL_BUSY_MS); // "high demand": move on, try again in a minute
       else if (res.status === 403 || res.status === 404) this.coolDown(model, 30 * 60_000);

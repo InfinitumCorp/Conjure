@@ -40,6 +40,7 @@ export class SearchService {
     this.cacheMs = deps.cacheMs ?? CACHE_MS;
     this.cacheMax = Math.max(1, deps.cacheMax ?? CACHE_MAX);
     this.cache = new Map(); // question -> { at, result }; insertion order = least recently stored first
+    this.inflight = new Map(); // question -> shared run (see #share) so identical concurrent asks research once
   }
 
   get configured() {
@@ -72,21 +73,79 @@ export class SearchService {
       return r;
     }
     if (hit) this.cache.delete(key); // expired
-    const result = await (this.deps.research ?? research)(question, {
-      complete,
-      search: this.deps.search ?? ((q, o) => webSearch(q, o)),
-      fetchPage: this.deps.fetchPage ?? fetchPage,
-      onEvent,
-      signal,
-      fresh,
+    signal?.throwIfAborted();
+    let run = this.inflight.get(key);
+    if (!run) run = this.#start(key, question, complete, fresh);
+    return this.#join(run, onEvent, signal);
+  }
+
+  /** Starts one research run that every concurrent caller of the same question shares. */
+  #start(key, question, complete, fresh) {
+    const controller = new AbortController();
+    const run = { key, controller, subscribers: new Set(), events: [], promise: null };
+    const fanOut = (e) => {
+      run.events.push(e);
+      for (const fn of run.subscribers) {
+        try {
+          fn(e);
+        } catch {
+          // one caller's broken stream must not stop the others
+        }
+      }
+    };
+    run.promise = (async () => {
+      try {
+        const result = await (this.deps.research ?? research)(question, {
+          complete,
+          search: this.deps.search ?? ((q, o) => webSearch(q, o)),
+          fetchPage: this.deps.fetchPage ?? fetchPage,
+          onEvent: fanOut,
+          signal: controller.signal,
+          fresh,
+        });
+        // Re-insert so a refreshed answer moves to the newest slot instead of keeping its old place at the front.
+        this.cache.delete(key);
+        this.cache.set(key, { at: this.now(), result: structuredClone(result) });
+        const t = this.now();
+        for (const [k, e] of this.cache) if (t - e.at >= this.cacheMs) this.cache.delete(k);
+        while (this.cache.size > this.cacheMax) this.cache.delete(this.cache.keys().next().value);
+        return result;
+      } finally {
+        if (this.inflight.get(key) === run) this.inflight.delete(key);
+      }
+    })();
+    run.promise.catch(() => {}); // callers that are still waiting see the error; nobody left means nothing to report
+    this.inflight.set(key, run);
+    return run;
+  }
+
+  /**
+   * Waits on a shared run for one caller. Events seen so far are replayed, so a late joiner still gets the
+   * sources. The caller's abort only detaches that caller; the run is cancelled once every caller has left.
+   */
+  async #join(run, onEvent, signal) {
+    for (const e of run.events) onEvent(e);
+    const sub = (e) => onEvent(e); // its own entry, even when two callers pass the same function
+    run.subscribers.add(sub);
+    let onAbort;
+    const aborted = new Promise((_, reject) => {
+      if (!signal) return;
+      onAbort = () => reject(signal.reason ?? new DOMException("This operation was aborted", "AbortError"));
+      signal.addEventListener("abort", onAbort, { once: true });
     });
-    // Re-insert so a refreshed answer moves to the newest slot instead of keeping its old place at the front.
-    this.cache.delete(key);
-    this.cache.set(key, { at: this.now(), result: structuredClone(result) });
-    const t = this.now();
-    for (const [k, e] of this.cache) if (t - e.at >= this.cacheMs) this.cache.delete(k);
-    while (this.cache.size > this.cacheMax) this.cache.delete(this.cache.keys().next().value);
-    return result;
+    aborted.catch(() => {});
+    try {
+      const result = await Promise.race([run.promise, aborted]);
+      return structuredClone(result); // each caller gets its own copy to edit
+    } finally {
+      run.subscribers.delete(sub);
+      if (onAbort) signal.removeEventListener("abort", onAbort);
+      if (run.subscribers.size === 0 && !run.controller.signal.aborted && signal?.aborted) {
+        // Unlist first, so a caller arriving now starts a fresh run instead of joining a cancelled one.
+        if (this.inflight.get(run.key) === run) this.inflight.delete(run.key);
+        run.controller.abort(signal.reason);
+      }
+    }
   }
 
   /** For forecasts: the research plus a plain-text brief to seed the simulation. */
