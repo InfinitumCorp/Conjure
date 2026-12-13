@@ -773,7 +773,8 @@ const server = http.createServer(guarded(async (req, res) => {
   if (req.method === "POST" && (url.pathname === "/api/conjure" || url.pathname === "/api/refine")) {
     let payload;
     try {
-      payload = await readJson(req);
+      // Room for a 4,000-character intent or change in any language: a character can be six bytes as JSON.
+      payload = await readJson(req, 64 * 1024);
     } catch {
       return res.writeHead(400).end("invalid JSON");
     }
