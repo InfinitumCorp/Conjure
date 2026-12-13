@@ -72,7 +72,17 @@ export async function callModel(kind, { baseUrl, key, headers = {}, fetchImpl = 
 export async function listModels(kind, { baseUrl, key, headers = {}, fetchImpl = fetch }) {
   const auth = kind === "anthropic" ? { "x-api-key": key, "anthropic-version": ANTHROPIC_VERSION } : key ? { authorization: `Bearer ${key}` } : {};
   const res = await fetchImpl(join(baseUrl, "/models"), { headers: { ...auth, ...headers }, signal: AbortSignal.timeout(15_000) });
-  if (!res.ok) return [];
+  if (!res.ok) {
+    // An unread error body keeps its connection open until it is released.
+    try {
+      res.body?.cancel?.().catch(() => {});
+    } catch {
+      // A locked or already-used body has nothing left to release.
+    }
+    return [];
+  }
   const out = await res.json().catch(() => null);
-  return (out?.data ?? out?.models ?? []).map((m) => String(m?.id ?? m?.name ?? m)).filter(Boolean);
+  const list = out?.data ?? out?.models;
+  if (!Array.isArray(list)) return [];
+  return list.map((m) => String(m?.id ?? m?.name ?? m)).filter(Boolean);
 }
