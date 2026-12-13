@@ -1,7 +1,7 @@
 // Guessing lockout: too many wrong credentials from one address lock it out for a while.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GuessGuard, clientIp } from "../src/guard.js";
+import { GuessGuard, clientIp, guessKey } from "../src/guard.js";
 
 function clock(start = 1_000_000) {
   const c = { t: start, now: () => c.t };
@@ -48,4 +48,27 @@ test("client address: proxy's X-Forwarded-For only when the socket is local", ()
   assert.equal(clientIp(req("::1", "1.1.1.1, 9.9.9.9")), "9.9.9.9", "the proxy's own entry is last");
   assert.equal(clientIp(req("203.0.113.5", "9.9.9.9")), "203.0.113.5", "a direct client can't spoof the header");
   assert.equal(clientIp(req("127.0.0.1")), "127.0.0.1");
+});
+
+test("a new IPv6 address in the same /64 doesn't reset the count", () => {
+  const g = new GuessGuard({ now: clock().now });
+  for (let i = 1; i <= 10; i++) g.fail(`2001:db8:1:2::${i.toString(16)}`);
+  assert.equal(g.retryAfter("2001:db8:1:2:aaaa:bbbb:cccc:dddd"), 900);
+  assert.equal(g.retryAfter("2001:db8:1:3::1"), 0, "the next /64 is someone else");
+  assert.equal(g.entries.size, 1);
+});
+
+test("the same IPv6 network counts as one however it is written", () => {
+  const key = guessKey("2001:db8:0:0::1");
+  assert.equal(guessKey("2001:0DB8:0000:0000:0000:0000:0000:0002"), key);
+  assert.equal(guessKey("2001:db8::3"), key);
+  assert.equal(guessKey("fe80::1%eth0"), guessKey("fe80::2"));
+});
+
+test("IPv4 clients of a dual-stack socket are counted one by one", () => {
+  assert.equal(guessKey("::ffff:203.0.113.5"), "203.0.113.5");
+  assert.equal(guessKey("::ffff:cb00:7105"), "203.0.113.5");
+  assert.notEqual(guessKey("::ffff:203.0.113.6"), guessKey("::ffff:203.0.113.5"));
+  assert.equal(guessKey("203.0.113.5"), "203.0.113.5");
+  assert.equal(guessKey("unknown"), "unknown");
 });
