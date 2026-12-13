@@ -437,9 +437,13 @@ async function snapshot(workspace) {
   const own = async () => (await workspace.list()).filter((f) => !RESERVED.has(f));
   const saved = new Map();
   for (const f of await own()) saved.set(f, await fs.readFile(workspace.resolve(f)));
+  const folders = new Set((await workspace.entries()).folders);
   return async () => {
     for (const f of await own()) if (!saved.has(f)) await fs.rm(workspace.resolve(f), { force: true });
     for (const [f, data] of saved) await fs.writeFile(workspace.resolve(f), data);
+    // Folders the run made would block a later file of the same name. Deepest first; rmdir
+    // only removes an empty one.
+    for (const d of (await workspace.entries()).folders.reverse()) if (!folders.has(d)) await fs.rmdir(workspace.resolve(d));
   };
 }
 

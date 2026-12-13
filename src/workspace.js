@@ -63,7 +63,13 @@ export class Workspace {
   }
 
   async list() {
-    const out = [];
+    return (await this.entries()).files;
+  }
+
+  /** Every file and every folder below the root, sorted, so a folder comes before what is in it. */
+  async entries() {
+    const files = [];
+    const folders = [];
     const walk = async (dir) => {
       let entries;
       try {
@@ -73,12 +79,14 @@ export class Workspace {
       }
       for (const e of entries) {
         const full = path.join(dir, e.name);
-        if (e.isDirectory()) await walk(full);
-        else out.push(this.rel(full));
+        if (e.isDirectory()) {
+          folders.push(this.rel(full));
+          await walk(full);
+        } else files.push(this.rel(full));
       }
     };
     await walk(this.root);
-    return out.sort();
+    return { files: files.sort(), folders: folders.sort() };
   }
 
   rel(full) {
