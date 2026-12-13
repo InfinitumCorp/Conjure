@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { Workspace, WorkspaceError } from "./workspace.js";
 import { verifyWorkspace, formatFailures } from "./verify.js";
-import { emptyUsage, addUsage, estimateCost } from "./pricing.js";
+import { attempts, totals } from "./pricing.js";
 
 export const PLAN_SCHEMA = {
   type: "object",
@@ -231,7 +231,7 @@ function assertNotRefused(msg, phase) {
  * The shared build loop: model turns with tools until finish passes verification,
  * the repair budget runs out, or maxTurns is reached.
  */
-async function forge({ provider, workspace, expected, firstMessage, maxTurns, maxRepairs, emit, usage, signal }) {
+async function forge({ provider, workspace, expected, firstMessage, maxTurns, maxRepairs, emit, bill, signal }) {
   const onText = (text, phase) => emit({ type: "text", phase, text });
   const messages = [{ role: "user", content: firstMessage }];
   let report = null;
@@ -241,7 +241,7 @@ async function forge({ provider, workspace, expected, firstMessage, maxTurns, ma
 
   for (let turn = 0; turn < maxTurns && !done; turn++) {
     const msg = await callModel(provider, { phase: "forge", system: FORGE_SYSTEM, messages, tools: TOOLS, effort: "high", onText }, signal);
-    addUsage(usage, msg.usage);
+    bill.push(...attempts(msg, provider.model));
     assertNotRefused(msg, "forge");
 
     if (msg.stop_reason === "pause_turn") {
@@ -329,8 +329,8 @@ async function forge({ provider, workspace, expected, firstMessage, maxTurns, ma
   return { report, summary, repairs };
 }
 
-function finishStats(provider, usage, started) {
-  return { usage: { ...usage }, costUsd: estimateCost(provider.model, usage), durationMs: Date.now() - started };
+function finishStats(bill, started) {
+  return { ...totals(bill), durationMs: Date.now() - started };
 }
 
 /**
@@ -347,7 +347,7 @@ function finishStats(provider, usage, started) {
 export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepairs = 3, signal, onEvent = () => {} }) {
   if (!intent || !intent.trim()) throw new ConjureError("intent is required");
   const started = Date.now();
-  const usage = emptyUsage();
+  const bill = [];
   const transcript = new Transcript(onEvent);
   const emit = transcript.emit;
   const userIntent = `<intent>\n${intent.trim()}\n</intent>`;
@@ -364,7 +364,7 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
       effort: "medium",
       onText: (text, phase) => emit({ type: "text", phase, text }),
     }, signal);
-    addUsage(usage, planMsg.usage);
+    bill.push(...attempts(planMsg, provider.model));
     assertNotRefused(planMsg, "plan");
     const planText = (m) => m.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     let lastPlanText = planText(planMsg);
@@ -384,7 +384,7 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
         effort: "medium",
         onText: (text, phase) => emit({ type: "text", phase, text }),
       }, signal);
-      addUsage(usage, retryMsg.usage);
+      bill.push(...attempts(retryMsg, provider.model));
       assertNotRefused(retryMsg, "plan");
       lastPlanText = planText(retryMsg);
       plan = parsePlan(lastPlanText);
@@ -401,7 +401,7 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
     // ---- 2-3. Forge, verify, repair -------------------------------------
     emit({ type: "phase", phase: "forge", workspace: workspace.root });
     const { report, summary, repairs } = await forge({
-      provider, workspace, expected, maxTurns, maxRepairs, emit, usage, signal,
+      provider, workspace, expected, maxTurns, maxRepairs, emit, bill, signal,
       firstMessage: `${userIntent}\n\nApproved plan:\n${JSON.stringify(plan, null, 2)}\n\nBuild it now.`,
     });
 
@@ -414,7 +414,7 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
       summary,
       files: (await workspace.list()).filter((f) => !RESERVED.has(f)),
       verification: { ok: report.ok, repairs, results: report.results },
-      ...finishStats(provider, usage, started),
+      ...finishStats(bill, started),
       createdAt: new Date().toISOString(),
       history: [],
     };
@@ -450,7 +450,7 @@ async function snapshot(workspace) {
 export async function refine({ dir, change, provider, maxTurns = 30, maxRepairs = 3, signal, onEvent = () => {} }) {
   if (!change || !change.trim()) throw new ConjureError("change is required");
   const started = Date.now();
-  const usage = emptyUsage();
+  const bill = [];
   const transcript = new Transcript(onEvent);
   const emit = transcript.emit;
   const workspace = new Workspace(dir);
@@ -481,8 +481,8 @@ Apply this change:
 ${change.trim()}
 </change>`;
 
-    const { report, summary, repairs } = await forge({ provider, workspace, expected: files, maxTurns, maxRepairs, emit, usage, signal, firstMessage });
-    const stats = finishStats(provider, usage, started);
+    const { report, summary, repairs } = await forge({ provider, workspace, expected: files, maxTurns, maxRepairs, emit, bill, signal, firstMessage });
+    const stats = finishStats(bill, started);
     const entry = { change: change.trim(), summary, ok: report.ok, repairs, ...stats, at: new Date().toISOString(), provider: provider.name, model: provider.model };
     const updated = {
       ...manifest,

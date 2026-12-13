@@ -18,15 +18,52 @@ export function addUsage(total, u) {
   return total;
 }
 
-/** Returns an estimated cost in USD, or null when the model has no known price. */
-export function estimateCost(model, usage) {
-  const p = PRICES[model];
-  if (!p) return null;
-  const usd =
+/** USD before rounding, or null when the model has no known price. */
+function rawCost(model, usage) {
+  // A reply may name the dated snapshot of a model listed here without the date.
+  const id = String(model).replace(/-\d{8}$/, "");
+  if (!Object.hasOwn(PRICES, id)) return null;
+  const p = PRICES[id];
+  return (
     (usage.input_tokens * p.input +
       usage.output_tokens * p.output +
       usage.cache_read_input_tokens * p.cacheRead +
       usage.cache_creation_input_tokens * p.input * 1.25) /
-    1e6;
-  return Math.round(usd * 10000) / 10000;
+    1e6
+  );
+}
+
+const round = (usd) => Math.round(usd * 10000) / 10000;
+
+/** Returns an estimated cost in USD, or null when the model has no known price. */
+export function estimateCost(model, usage) {
+  const usd = rawCost(model, usage);
+  return usd === null ? null : round(usd);
+}
+
+/**
+ * The billable attempts behind one reply, as [{model, usage}]. With server-side fallback the
+ * top-level usage covers only the attempt that answered; usage.iterations lists every one.
+ * @param {object} msg            a provider reply
+ * @param {string} requested      the model to assume when the reply does not name one
+ */
+export function attempts(msg, requested) {
+  const list = msg.usage?.iterations?.length ? msg.usage.iterations : [msg.usage];
+  return list.map((u) => ({ model: u?.model ?? msg.model ?? requested, usage: addUsage(emptyUsage(), u) }));
+}
+
+/**
+ * Token totals and estimated cost of a run, each attempt at its own model's rate. The cost is
+ * null when any attempt's model has no known price. A refused attempt the API does not charge
+ * for is still counted, so the estimate errs high.
+ */
+export function totals(bill) {
+  const usage = emptyUsage();
+  let usd = 0;
+  for (const a of bill) {
+    addUsage(usage, a.usage);
+    const cost = rawCost(a.model, a.usage);
+    usd = usd === null || cost === null ? null : usd + cost;
+  }
+  return { usage, costUsd: usd === null ? null : round(usd) };
 }
