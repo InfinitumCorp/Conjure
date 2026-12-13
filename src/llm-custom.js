@@ -1,6 +1,6 @@
 // Runtime for config-added LLMs: one CustomProvider per registry entry, same failover/cool-down
 // rules as GoogleRouter, and orderProviders() to line them up next to Google.
-import { GoogleRouter, GoogleUnavailable, EXCLUDE } from "./google-ai.js";
+import { GoogleRouter, GoogleUnavailable, EXCLUDE, retryAfterMs } from "./google-ai.js";
 import { callModel, listModels } from "./llm-adapters.js";
 import { withTimeout } from "./deadline.js";
 import { parseProviders, GOOGLE_PRIORITY } from "./llm-registry.js";
@@ -66,8 +66,8 @@ export class CustomProvider {
         continue;
       }
       tried.push(`${model}: HTTP ${r.status}`);
-      const retry = Number(r.headers?.get?.("retry-after"));
-      const ms = r.status === 429 ? (ZERO_QUOTA.test(r.text) ? 24 * 3600_000 : retry > 0 ? retry * 1000 : 60_000)
+      // Retry-After: delta-seconds or HTTP-date, capped at 1 h so a junk value cannot bench a model for years.
+      const ms = r.status === 429 ? (ZERO_QUOTA.test(r.text) ? 24 * 3600_000 : retryAfterMs(r.headers?.get?.("retry-after"), this.now()) ?? 60_000)
         : r.status === 401 || r.status === 403 ? 10 * 60_000 : r.status === 404 ? 30 * 60_000 : r.status === 400 ? 5 * 60_000 : 60_000;
       this.cool.set(model, this.now() + ms);
       if (r.status === 401 || r.status === 403) break; // the key is wrong for the whole host
