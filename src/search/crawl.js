@@ -127,24 +127,23 @@ export function getOnce(u, signal) {
       headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml,text/plain;q=0.8", "accept-encoding": "gzip, deflate, br", "accept-language": "ru,en;q=0.8" },
     }, (res) => {
       const status = res.statusCode ?? 0;
+      // A reply we won't read is hung up on: draining it would download any size until the timeout.
+      const refuse = (why) => {
+        reject(new Error(why));
+        req.destroy();
+      };
       if (status >= 300 && status < 400 && res.headers.location) {
-        res.resume();
         // Thrown here, a bad Location header would be uncaught and take the server down.
         try {
-          return resolve({ redirect: new URL(res.headers.location, u).toString() });
+          resolve({ redirect: new URL(res.headers.location, u).toString() });
         } catch {
-          return reject(new Error("bad redirect"));
+          return refuse("bad redirect");
         }
+        return req.destroy();
       }
       const type = String(res.headers["content-type"] || "");
-      if (status >= 400) {
-        res.resume();
-        return reject(new Error(`HTTP ${status}`));
-      }
-      if (type && !/text\/html|application\/xhtml|text\/plain/i.test(type)) {
-        res.resume();
-        return reject(new Error(`not a web page (${type.split(";")[0]})`));
-      }
+      if (status >= 400) return refuse(`HTTP ${status}`);
+      if (type && !/text\/html|application\/xhtml|text\/plain/i.test(type)) return refuse(`not a web page (${type.split(";")[0]})`);
       const enc = String(res.headers["content-encoding"] || "").toLowerCase();
       const stream = enc === "gzip" ? res.pipe(zlib.createGunzip()) : enc === "deflate" ? res.pipe(zlib.createInflate()) : enc === "br" ? res.pipe(zlib.createBrotliDecompress()) : res;
       const chunks = [];
@@ -159,7 +158,10 @@ export function getOnce(u, signal) {
         } else chunks.push(c);
       });
       stream.on("end", () => resolve({ body: body(), type }));
-      stream.on("error", reject);
+      stream.on("error", (err) => {
+        reject(err);
+        req.destroy();
+      });
       // pipe() doesn't pass a dropped connection on to the decompressor.
       if (stream !== res) res.on("error", reject);
     });
