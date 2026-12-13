@@ -36,6 +36,28 @@ test("a right credential clears earlier mistakes", () => {
   assert.equal(g.fail("ip"), false);
 });
 
+test("a valid account can't be alternated with wrong guesses to avoid the lock", () => {
+  const c = clock();
+  const g = new GuessGuard({ now: c.now });
+  let wrong = 0;
+  while (!g.retryAfter("ip") && wrong < 100) {
+    g.fail("ip");
+    if (++wrong % 9 === 0) g.succeed("ip");
+    c.t += 1000;
+  }
+  assert.equal(wrong, 19);
+});
+
+test("mistakes are forgiven again once the window has passed", () => {
+  const c = clock();
+  const g = new GuessGuard({ now: c.now });
+  for (let round = 0; round < 3; round++) {
+    for (let i = 0; i < 9; i++) assert.equal(g.fail("ip"), false);
+    g.succeed("ip");
+    c.t += 16 * 60_000;
+  }
+});
+
 test("memory stays bounded under a flood of addresses", () => {
   const g = new GuessGuard({ now: clock().now, maxEntries: 100 });
   for (let i = 0; i < 1000; i++) g.fail(`10.0.${i >> 8}.${i & 255}`);

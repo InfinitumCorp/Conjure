@@ -13,7 +13,7 @@
   /* Infinitum build rules (//RULES//): five tokens, Helvetica stack, weight-400 headings,
      hairline rules, square ink/white buttons, accent only for interaction. */
   :root {
-    --paper: #ffffff; --ink: #111820; --muted: #52606b; --line: #d6dce1; --accent: #2454dd;
+    --paper: #ffffff; --ink: #111820; --muted: #52606b; --line: #d6dce1; --accent: #52606b;
     --ease: cubic-bezier(.22, 1, .36, 1);
     --gutter: clamp(16px, 4vw, 48px);
     color-scheme: light;
@@ -110,7 +110,7 @@
   /* Footer */
   .foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 22px var(--gutter); border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
   .foot button { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
-  .foot button:hover { color: var(--accent); }
+  .foot button:hover { color: var(--ink); }
 
   .motion-paused *, .motion-paused *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::after { animation: none !important; transition: none !important; } }

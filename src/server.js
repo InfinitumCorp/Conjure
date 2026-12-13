@@ -222,7 +222,7 @@ function sameOrigin(req) {
 const LOGIN_PAGE = (error) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Conjure · Sign in</title>
 <meta name="theme-color" content="#ffffff"><link rel="icon" type="image/png" href="/icon-192.png">
-<style>:root{--paper:#fff;--ink:#111820;--muted:#52606b;--line:#d6dce1;--accent:#2454dd;color-scheme:light}
+<style>:root{--paper:#fff;--ink:#111820;--muted:#52606b;--line:#d6dce1;--accent:#52606b;color-scheme:light}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--paper);color:var(--ink);font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.55}
 main{flex:1;display:flex;align-items:center;padding:48px clamp(16px,4vw,48px)}

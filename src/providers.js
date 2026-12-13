@@ -483,7 +483,7 @@ function indexHtml(title) {
   body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; background: #ffffff; color: #111820; }
   h1 { font-weight: 400; letter-spacing: -.055em; }
   button { font: inherit; padding: 17px 22px; border-radius: 0; border: 1px solid #111820; background: #111820; color: #fff; cursor: pointer; }
-  button:hover { background: #2454dd; border-color: #2454dd; }
+  button:hover { background: #52606b; border-color: #52606b; }
 </style>
 </head>
 <body>
