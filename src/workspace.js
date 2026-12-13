@@ -53,9 +53,31 @@ export class Workspace {
     if (!RECORDS.has(rel) && !existing.includes(rel) && existing.length >= MAX_FILES) {
       throw new WorkspaceError(`too many files (max ${MAX_FILES})`);
     }
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(target, contents, "utf8");
+    const missing = await this.missingFolders(path.dirname(target));
+    try {
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, contents, "utf8");
+    } catch (err) {
+      // Folders made for a file that was never written would block a later file of the same
+      // name. rmdir only removes an empty one; the original failure is the one to report.
+      for (const dir of missing) await fs.rmdir(dir).catch(() => {});
+      throw err;
+    }
     return rel;
+  }
+
+  /** The folders between the root and `dir` that don't exist yet, deepest first. */
+  async missingFolders(dir) {
+    const missing = [];
+    for (let d = dir; d !== this.root; d = path.dirname(d)) {
+      try {
+        await fs.stat(d);
+        break;
+      } catch {
+        missing.push(d);
+      }
+    }
+    return missing;
   }
 
   async read(relPath) {
