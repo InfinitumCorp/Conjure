@@ -8,8 +8,16 @@ const pending = new Map(); // file -> the last write queued for it
 export function writeAtomic(file, data, options) {
   const write = async () => {
     const tmp = `${file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, data, options);
-    await fs.rename(tmp, file);
+    // A temp file left by a killed process would keep its old permissions, so start fresh.
+    await fs.rm(tmp, { force: true });
+    try {
+      await fs.writeFile(tmp, data, options);
+      await fs.rename(tmp, file);
+    } catch (err) {
+      // Don't leave a stray copy of the data behind; report the original failure.
+      await fs.rm(tmp, { force: true }).catch(() => {});
+      throw err;
+    }
   };
   const next = (pending.get(file) ?? Promise.resolve()).then(write, write);
   pending.set(file, next);
