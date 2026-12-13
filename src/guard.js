@@ -36,7 +36,7 @@ export class GuessGuard {
   /** @param {{maxFailures?: number, windowMs?: number, lockMs?: number, maxEntries?: number, now?: () => number}} [o] */
   constructor({ maxFailures = 10, windowMs = 15 * 60_000, lockMs = 15 * 60_000, maxEntries = 10_000, now = Date.now } = {}) {
     Object.assign(this, { maxFailures, windowMs, lockMs, maxEntries, now });
-    /** @type {Map<string, {count: number, first: number, until: number}>} */
+    /** @type {Map<string, {count: number, first: number, until: number, forgiven?: boolean}>} */
     this.entries = new Map();
   }
 
@@ -61,9 +61,13 @@ export class GuessGuard {
     return e.until > t;
   }
 
-  /** A right credential wipes the slate for that address. */
+  /** A right credential forgives earlier mistakes, once per window: forgiving every time would let
+   * anyone with a valid account alternate it with wrong guesses and never be locked out. */
   succeed(ip) {
-    this.entries.delete(guessKey(ip));
+    const t = this.now();
+    const e = this.entries.get(guessKey(ip));
+    if (!e || e.until > t || (e.forgiven && t - e.first <= this.windowMs)) return;
+    Object.assign(e, { count: 0, first: t, until: 0, forgiven: true });
   }
 
   /** Drop expired entries, then the oldest ones, so memory stays bounded under a flood. */
