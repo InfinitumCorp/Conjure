@@ -119,11 +119,14 @@ const TOOLS = [
 
 const RESERVED = new Set(["conjure.json", "transcript.jsonl"]);
 
-/** True when a model-supplied path names a Conjure-owned file, however it is spelled (./x, a/../x, X on case-insensitive disks, trailing dots or spaces). */
+/**
+ * True when a model-supplied path names a Conjure-owned file, however it is spelled (./x, a/../x, X on
+ * case-insensitive disks, trailing dots or spaces, Windows ":stream" names), or would make a folder of one.
+ */
 export function isReservedPath(p) {
   if (typeof p !== "string") return false;
-  const norm = path.posix.normalize(p.replace(/\\/g, "/")).replace(/[. ]+$/, "").toLowerCase();
-  return RESERVED.has(norm);
+  const top = path.posix.normalize(p.replace(/\\/g, "/")).split("/")[0];
+  return RESERVED.has(top.split(":")[0].replace(/[. ]+$/, "").toLowerCase());
 }
 
 // File system errors a model can cause with a bad path (reading a folder, writing under a file).
