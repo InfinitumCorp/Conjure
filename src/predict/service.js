@@ -116,7 +116,10 @@ export class PredictionService extends EventEmitter {
         if (cutOff) Object.assign(rec, { status: "failed", error: "the server restarted during this run; start it again", finishedAt: new Date().toISOString() });
         this.records.set(rec.id, rec);
         // Saved, so it keeps the time it was cut off through later restarts.
-        if (cutOff) await this.save(rec);
+        if (cutOff) {
+          await this.save(rec);
+          this.onFinish?.(rec);
+        }
       } catch {}
     }
   }
@@ -179,9 +182,11 @@ export class PredictionService extends EventEmitter {
   cancel(rec) {
     if (rec.status === "queued") {
       this.queue = this.queue.filter((x) => x !== rec);
-      Object.assign(rec, { status: "cancelled", finishedAt: new Date().toISOString() });
+      Object.assign(rec, { status: "cancelled", finishedAt: new Date().toISOString(), ms: 0 });
       this.save(rec).catch(() => {});
       this.emitUpdate(rec);
+      // It never reaches run(), so it is reported as finished here.
+      this.onFinish?.(rec);
       return true;
     }
     if (rec.status === "running") {
