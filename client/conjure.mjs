@@ -89,6 +89,10 @@ const transient = (err) => !(err instanceof ConjureApiError) || err.status >= 50
 const POLL_RETRIES = 5;
 // A poll normally answers at once; one that hasn't by now is on a dead connection.
 const POLL_TIMEOUT_MS = 30_000;
+// Everything but an interview is answered from the server's memory, so the same limit fits it; an
+// interview waits on a model. Without one, a stalled server would hold the product's own request open.
+const REQUEST_TIMEOUT_MS = 30_000;
+const INTERVIEW_TIMEOUT_MS = 120_000;
 
 /** Runs `fn` with a signal that aborts with the caller's, or after `ms`. (AbortSignal.any needs Node 20.) */
 async function within(ms, signal, fn) {
@@ -106,14 +110,17 @@ async function within(ms, signal, fn) {
 }
 
 /**
- * @param {{ url: string, key: string, fetch?: typeof fetch, timeoutMs?: number, pollMs?: number }} options
+ * timeoutMs limits how long wait() follows a forecast; requestTimeoutMs limits each single request.
+ * @param {{ url: string, key: string, fetch?: typeof fetch, timeoutMs?: number, pollMs?: number, requestTimeoutMs?: number }} options
  */
-export function createConjure({ url, key, fetch: fetchImpl = globalThis.fetch, timeoutMs = 300_000, pollMs = 1500 } = {}) {
+export function createConjure({ url, key, fetch: fetchImpl = globalThis.fetch, timeoutMs = 300_000, pollMs = 1500, requestTimeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   if (!url) throw new Error("createConjure: url is required (CONJURE_URL)");
   if (!key) throw new Error("createConjure: key is required (CONJURE_PRODUCT_KEY)");
   const base = String(url).replace(/\/+$/, "");
 
-  async function call(method, path, body, signal) {
+  const call = (method, path, body, signal, limit = requestTimeoutMs) => within(limit, signal, (s) => request(method, path, body, s));
+
+  async function request(method, path, body, signal) {
     const res = await fetchImpl(`${base}${path}`, {
       method,
       headers: { authorization: `Bearer ${key}`, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) },
@@ -142,7 +149,7 @@ export function createConjure({ url, key, fetch: fetchImpl = globalThis.fetch, t
     list: (signal) => call("GET", "/v1/predictions", undefined, signal),
 
     interview: (id, agentId, question, signal) =>
-      call("POST", `/v1/predictions/${encodeURIComponent(id)}/interview`, { agentId, question }, signal),
+      call("POST", `/v1/predictions/${encodeURIComponent(id)}/interview`, { agentId, question }, signal, Math.max(requestTimeoutMs, INTERVIEW_TIMEOUT_MS)),
 
     cancel: (id, signal) => call("POST", `/v1/predictions/${encodeURIComponent(id)}/cancel`, {}, signal),
 
