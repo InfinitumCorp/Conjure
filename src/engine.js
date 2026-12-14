@@ -5,6 +5,7 @@ import path from "node:path";
 import { Workspace, WorkspaceError } from "./workspace.js";
 import { verifyWorkspace, formatFailures } from "./verify.js";
 import { attempts, totals } from "./pricing.js";
+import { writeAtomic } from "./atomic-write.js";
 
 export const PLAN_SCHEMA = {
   type: "object",
@@ -204,7 +205,9 @@ class Transcript {
     this.flush();
     if (!root) return;
     const body = this.lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
-    await fs.appendFile(path.join(root, "transcript.jsonl"), body, "utf8");
+    // The log is a side record: failing to write it (full disk) must not replace the run's outcome.
+    // Logged here only, not as an event: the message names a server path.
+    await fs.appendFile(path.join(root, "transcript.jsonl"), body, "utf8").catch((e) => console.error(`Conjure: transcript not saved: ${e.message}`));
   }
 }
 
@@ -421,7 +424,7 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
       createdAt: new Date().toISOString(),
       history: [],
     };
-    await workspace.write("conjure.json", JSON.stringify(manifest, null, 2));
+    await saveManifest(workspace, manifest);
     emit({ type: "done", manifest, workspace: workspace.root });
     return { ...manifest, workspace: workspace.root };
   } catch (err) {
@@ -431,6 +434,12 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
     await transcript.save(workspace?.root);
   }
 }
+
+/**
+ * Replaces conjure.json in one step: a write that fails halfway would otherwise leave a build that
+ * can't be opened or refined. It is our own record, so the model's file size limit doesn't apply.
+ */
+const saveManifest = (workspace, manifest) => writeAtomic(workspace.resolve("conjure.json"), JSON.stringify(manifest, null, 2));
 
 /** The deliverable's own files as they are now; the returned function puts them back. */
 async function snapshot(workspace) {
@@ -497,7 +506,7 @@ ${change.trim()}
       verification: { ok: report.ok, repairs, results: report.results },
       history: [...(manifest.history ?? []), entry],
     };
-    await workspace.write("conjure.json", JSON.stringify(updated, null, 2));
+    await saveManifest(workspace, updated);
     restore = null; // recorded: the change stands
     emit({ type: "done", manifest: updated, workspace: workspace.root, refinement: entry });
     return { ...updated, workspace: workspace.root, refinement: entry };
