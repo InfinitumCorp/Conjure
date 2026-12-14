@@ -250,6 +250,30 @@ export class AccessStore {
     return true;
   }
 
+  /**
+   * Blocks or restores a person's account. A blocked account can't sign in, its sessions stop
+   * working and its previews are no longer served; its builds are kept. False when there is no
+   * such account.
+   */
+  async setUserBlocked(id, blocked, by) {
+    const u = this.data.users.find((x) => x.id === id);
+    if (!u) return false;
+    if (!blocked) {
+      delete u.revokedAt;
+      delete u.revokedBy;
+    } else if (!u.revokedAt) Object.assign(u, { revokedAt: now(), revokedBy: by?.name });
+    await this.save();
+    return true;
+  }
+
+  isBlocked(principal) {
+    return principal.kind === "user" && this.data.users.some((u) => u.id === principal.id && u.revokedAt);
+  }
+
+  isBlockedSpace(space) {
+    return this.data.users.some((u) => u.revokedAt && this.spaceFor(u) === space);
+  }
+
   async touchProduct(rec) {
     rec.lastUsedAt = now();
     await this.save().catch(() => {});
