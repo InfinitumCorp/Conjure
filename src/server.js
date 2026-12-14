@@ -17,7 +17,7 @@ import { PlanLookup } from "./plans.js";
 import { PredictionService, publicView, modelSetup } from "./predict/service.js";
 import { SearchService } from "./search/index.js";
 import { modelUsage } from "./predict/openai.js";
-import { GuessGuard, clientIp } from "./guard.js";
+import { GuessGuard, clientIp, isLocalName } from "./guard.js";
 import { ConjureError as PredictError } from "./predict/vendor/conjure.ts";
 import { annotate, chooseClientIp, geoDataDir, geoEnabled } from "./geo.js";
 import { SettingsStore } from "./settings.js";
@@ -203,6 +203,18 @@ function principal(req) {
   if (!access.enabled) return LOCAL;
   return access.bySession(cookies(req)[COOKIE]);
 }
+
+// With no access token anyone who reaches the server is the local admin, so on a loopback
+// address it answers only to names that are this computer's own (or declared by the operator).
+const LOOPBACK_ONLY = /^(127\.|::1$|localhost$)/i.test(HOST);
+const nameOf = (url) => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+};
+const DECLARED_HOSTS = [PUBLIC_URL && nameOf(PUBLIC_URL), ...(process.env.CONJURE_FRONT_HOSTS || "").split(",").map((h) => nameOf(`http://${h.trim()}`))].filter(Boolean);
 
 /**
  * Rejects cross-site writes: browsers send Origin on POST, and it must match this host, or the
@@ -665,6 +677,9 @@ const server = http.createServer(guarded(async (req, res) => {
   if (!who) {
     if (req.method === "GET" && !isApi) return res.writeHead(303, { location: "/login" }).end();
     return json(res, 401, { error: "sign in required" });
+  }
+  if (who === LOCAL && LOOPBACK_ONLY && !isLocalName(req.headers.host, DECLARED_HOSTS)) {
+    return res.writeHead(403).end("open Conjure at http://localhost, or set CONJURE_PUBLIC_URL to the address you use");
   }
   if (req.method === "POST") {
     if (!sameOrigin(req)) return res.writeHead(403).end("cross-site request refused");
