@@ -180,6 +180,38 @@ describe("research pipeline", () => {
     await assert.rejects(research("zzzz qqqq", { complete, search, fetchPage, signal: controller.signal }), { name: "AbortError" });
   });
 
+  test("a blank answer is a failure, and is not cached", async () => {
+    let answer = "  \n ";
+    const svc = new SearchService({
+      configured: () => true,
+      complete: async (system) => (/search queries/.test(system) ? '["bank of russia key rate"]' : answer),
+      search,
+      fetchPage,
+    });
+    await assert.rejects(svc.ask("What is the Bank of Russia key rate?"), /didn't write an answer/);
+    answer = "16% [1].";
+    const r = await svc.ask("What is the Bank of Russia key rate?");
+    assert.equal(r.answer, "16% [1].");
+    assert.ok(!r.cached);
+  });
+
+  test("cancelling reaches the model call in flight", async () => {
+    for (const stuck of ["plan", "answer"]) {
+      const controller = new AbortController();
+      let seen;
+      const model = async (system, _user, opts) => {
+        const step = /search queries/.test(system) ? "plan" : "answer";
+        if (step !== stuck) return step === "plan" ? '["bank of russia key rate"]' : "16% [1].";
+        seen = opts.signal;
+        controller.abort();
+        opts.signal?.throwIfAborted();
+        return "16% [1].";
+      };
+      await assert.rejects(research("zzzz qqqq", { complete: model, search: async () => results["bank of russia key rate"], fetchPage, signal: controller.signal }), { name: "AbortError" });
+      assert.equal(seen?.aborted, true, `the ${stuck} call was told to stop`);
+    }
+  });
+
   test("the service caches answers and refuses when search is off", async () => {
     let calls = 0;
     const svc = new SearchService({ configured: () => true, complete, search: async (q) => (calls++, results[q] ?? []), fetchPage });

@@ -102,7 +102,7 @@ const today = () => new Date().toISOString().slice(0, 10);
  * Researches a question on the web.
  * @param {string} question
  * @param {object} deps
- * @param {(system: string, user: string, opts?: object) => Promise<string>} deps.complete the model
+ * @param {(system: string, user: string, opts?: { maxTokens?: number, signal?: AbortSignal }) => Promise<string>} deps.complete the model
  * @param {(q: string, o?: object) => Promise<Array<{url,title,snippet,domain}>>} deps.search
  * @param {(url: string, o?: object) => Promise<{url,title,text}>} deps.fetchPage
  * @param {(e: object) => void} [deps.onEvent]
@@ -121,7 +121,7 @@ export async function research(question, { complete, search, fetchPage, onEvent 
     queries = parseQueries(await complete(
       `You turn a question into web searches. Today is ${today()}. Reply with a JSON array of 1 to 3 short search queries, in the question's language, that together find what's needed to answer it (add an English query when sources are likely to be in English). JSON only.`,
       question,
-      { maxTokens: 200 },
+      { maxTokens: 200, signal },
     ), question);
   } catch {
     queries = [question.slice(0, 200)];
@@ -196,8 +196,11 @@ Rules:
 - If sources disagree, say so and cite both. If they don't contain the answer, say what is known and what isn't. Never invent facts, numbers or dates.
 - Prefer recent and primary sources. Keep it under 250 words unless the question needs more.`,
     `Question: ${question}\n\nSources:\n${context}`,
-    { maxTokens: 1500 },
+    { maxTokens: 1500, signal },
   )).trim();
+  // A refusal, or a reasoning model that spent its whole budget thinking, comes back empty.
+  // That is a failure to report, not an answer to hand out and cache.
+  if (!answer) throw new Error("The model didn't write an answer. Try again shortly.");
   const cited = new Set([...answer.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
   const result = { question, queries, answer, sources: sources.map((s) => ({ ...s, cited: cited.has(s.n) })) };
   onEvent({ type: "answer", ...result });
