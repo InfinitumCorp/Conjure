@@ -46,7 +46,7 @@ export function fromAnthropic(out, model) {
   const tool_calls = blocks.filter((b) => b.type === "tool_use").map((b) => ({ id: b.id, type: "function", function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }));
   return {
     model,
-    choices: [{ index: 0, finish_reason: tool_calls.length ? "tool_calls" : "stop", message: { role: "assistant", content, ...(tool_calls.length ? { tool_calls } : {}) } }],
+    choices: [{ index: 0, finish_reason: out?.stop_reason === "max_tokens" ? "length" : tool_calls.length ? "tool_calls" : "stop", message: { role: "assistant", content, ...(tool_calls.length ? { tool_calls } : {}) } }],
     usage: { prompt_tokens: out?.usage?.input_tokens ?? 0, completion_tokens: out?.usage?.output_tokens ?? 0 },
   };
 }
