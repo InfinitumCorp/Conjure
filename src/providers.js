@@ -359,9 +359,15 @@ export class OpenWeightsProvider {
       if (typeof input !== "object" || Array.isArray(input)) input = null;
       content.push({ type: "tool_use", id: c.id || `toolu_ow_${++openWeightsCall}`, name: c.function?.name ?? "", input });
     }
+    // A reply that hit the output limit was cut off in its last tool call: the engine must not
+    // run it (the arguments may be partial), and tells the model why.
+    const last = content.at(-1);
+    const cut = out.choices[0].finish_reason === "length" && last?.type === "tool_use" ? last : null;
+    if (cut) cut.input = {};
     return {
       role: "assistant",
       content,
+      ...(cut ? { cutToolUse: cut.id } : {}),
       stop_reason: content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn",
       usage: { input_tokens: out.usage?.prompt_tokens ?? 0, output_tokens: out.usage?.completion_tokens ?? 0 },
     };

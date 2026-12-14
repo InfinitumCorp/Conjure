@@ -135,6 +135,9 @@ const BAD_PATH = new Set(["ENOENT", "EISDIR", "ENOTDIR", "EEXIST", "ENAMETOOLONG
 
 // Hand-rolled validation: eager input streaming means the server does not
 // validate tool inputs, so the client must before running anything.
+// Said to a model whose tool call was cut off by its output limit (see providers.js).
+const CUT_OFF = "Your reply hit the output limit, so this call was cut off and not run. Send less at once: split a large file into smaller files.";
+
 function validateInput(name, input) {
   if (typeof input !== "object" || input === null) return "input must be an object";
   const str = (k) => typeof input[k] === "string" && input[k].length > 0;
@@ -272,7 +275,7 @@ async function forge({ provider, workspace, expected, firstMessage, maxTurns, ma
     messages.push({ role: "assistant", content: msg.content });
     const results = [];
     for (const tu of toolUses) {
-      const bad = validateInput(tu.name, tu.input);
+      const bad = tu.id === msg.cutToolUse ? CUT_OFF : validateInput(tu.name, tu.input);
       if (bad) {
         results.push({ type: "tool_result", tool_use_id: tu.id, is_error: true, content: bad });
         continue;

@@ -112,6 +112,7 @@
     <span id="me">Signing in…</span>
     <a href="#forecasts">Forecasts</a>
     <a href="#products">Products</a>
+    <a href="#accounts" id="accountsLink" hidden>Accounts</a>
     <a href="/studio">Studio</a>
     <form method="post" action="/logout" id="logoutForm" hidden><button class="linkbtn">Sign out</button></form>
   </nav>
@@ -183,6 +184,15 @@
     <div class="secret" id="productSecret" role="status"></div>
   </section>
 
+  <section class="block" id="accounts" aria-labelledby="ac-title" hidden>
+    <h2 id="ac-title">Accounts</h2>
+    <p class="lede">People who have signed in to build. Blocking one stops their runs, sign-in and previews; their builds are kept, and Restore undoes it.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Name</th><th>Joined</th><th>Last sign-in</th><th>Builds this month</th><th>Status</th><th></th></tr></thead>
+      <tbody id="userRows"></tbody>
+    </table></div>
+  </section>
+
   <section class="block" aria-labelledby="int-title">
     <h2 id="int-title">Add @conjure to a product</h2>
     <ul class="plain">
@@ -207,7 +217,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const when = (iso) => { if (!iso) return "—"; const d = new Date(iso), s = (Date.now() - d) / 1000; return s < 60 ? "just now" : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : d.toLocaleDateString(); };
 const secs = (ms) => (ms == null ? "—" : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`);
 const pct = (x) => (x == null ? "—" : `${Math.round(x * 100)}%`);
-let data = null, selected = null;
+let data = null, selected = null, users = [];
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
@@ -255,7 +265,19 @@ function render() {
   const used = new Set(live.map((p) => p.slug));
   const opts = Object.entries(d.known).filter(([slug]) => !used.has(slug)).map(([slug, name]) => `<option value="${esc(slug)}">${esc(name)} (${esc(slug)})</option>`);
   if ($("pSlug").dataset.n !== String(opts.length)) { $("pSlug").innerHTML = opts.join("") || `<option value="">Every product has a key</option>`; $("pSlug").dataset.n = String(opts.length); }
+  renderAccounts();
+}
 
+// Owner only, and only once someone has signed in: a local server has no accounts to manage.
+function renderAccounts() {
+  const show = data.me.role === "admin" && data.accounts > 0;
+  $("accounts").hidden = !show;
+  $("accountsLink").hidden = !show;
+  if (!show) return;
+  $("userRows").innerHTML = users.slice().sort((a, b) => String(b.lastSignInAt || b.createdAt).localeCompare(String(a.lastSignInAt || a.createdAt))).map((u) => `<tr>
+    <td>${esc(u.name)}<div class="sub">${esc(u.id)}</div></td><td>${esc(when(u.createdAt))}</td><td>${esc(when(u.lastSignInAt))}</td><td>${u.buildsThisMonth}</td>
+    <td>${u.revokedAt ? `<span class="tag bad">blocked</span><div class="sub">${esc(when(u.revokedAt))}</div>` : `<span class="tag">active</span>`}</td>
+    <td><button type="button" class="btn-secondary" data-${u.revokedAt ? "restore" : "block"}="${esc(u.id)}" data-name="${esc(u.name)}">${u.revokedAt ? "Restore" : "Block"}</button></td></tr>`).join("");
 }
 
 async function loadGeoToggle() {
@@ -265,7 +287,11 @@ async function loadGeoToggle() {
   } catch {}
 }
 async function refresh() {
-  try { data = await api("/api/admin/overview"); render(); await loadGeoToggle(); } catch (e) { if (e.message !== "signed out") $("stats").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  try {
+    data = await api("/api/admin/overview");
+    if (data.me.role === "admin" && data.accounts > 0) users = await api("/api/admin/users");
+    render(); await loadGeoToggle();
+  } catch (e) { if (e.message !== "signed out") $("stats").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 $("geo").addEventListener("change", async () => {
   const on = $("geo").checked;
@@ -427,6 +453,8 @@ document.addEventListener("click", async (e) => {
       const r = await api(`/api/admin/products/${t.dataset.rotate}/rotate`, { method: "POST", body: "{}" });
       showSecret($("productSecret"), `New key for ${r.product.name}`, r.key, "Shown once. Put it in the product's server environment as CONJURE_PRODUCT_KEY."); refresh();
     }
+    if (t.dataset.block && confirm(`Block ${t.dataset.name}? Their runs stop and they can't sign in until you restore them.`)) { await api(`/api/admin/users/${t.dataset.block}/revoke`, { method: "POST", body: "{}" }); refresh(); }
+    if (t.dataset.restore) { await api(`/api/admin/users/${t.dataset.restore}/restore`, { method: "POST", body: "{}" }); refresh(); }
     if (t.dataset.revoke && confirm("Revoke this key? The product loses @conjure until it gets a new key.")) { await api(`/api/admin/products/${t.dataset.revoke}/revoke`, { method: "POST", body: "{}" }); refresh(); }
   } catch (err) { alert(err.message); }
 });
