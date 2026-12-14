@@ -1,5 +1,7 @@
 // Types for conjure.mjs (Conjure™ client for Infinitum products).
 export declare const CONJURE_CLIENT_VERSION: string;
+/** True when the product has opted in to geo routing with INFINITUM_GEO_ENABLED. */
+export declare function infinitumGeoEnabled(env?: Record<string, string | undefined>): boolean;
 
 export declare class ConjureApiError extends Error {
   status: number;
@@ -19,9 +21,21 @@ export interface ConjureReport {
   confidence: "low" | "medium" | "high";
 }
 
+/** A web page the forecast's research read. */
+export interface ConjureSource { n: number; url: string; title: string; domain: string }
+
+/** The swarm's own aggregate from the modeling layer (the fields products usually show). */
+export interface ConjureModel {
+  model: string;
+  probability: { ensemble: number; median: number; engagementWeighted: number; band: { p10: number; p50: number; p90: number } };
+  dynamics: { dispersion: number; polarization: "consensus" | "divided" | "polarized" };
+}
+
 export interface LivePrediction {
   id: string;
   product: string;
+  user?: string;
+  source?: string;
   status: "queued" | "running" | "done" | "failed" | "cancelled";
   question: string;
   round: number;
@@ -30,9 +44,20 @@ export interface LivePrediction {
   poles?: { for: string; against: string };
   stats: { round: number; meanStance: number; split: { for: number; against: number; undecided: number } }[];
   report?: ConjureReport;
+  model?: ConjureModel;
+  story?: unknown;
+  tarot?: unknown;
+  /** Model calls made so far, and the run's ceiling once it has started. */
+  calls: number;
+  maxCalls?: number;
+  /** True when the run is grounded in a web search; the pages are in `sources` once read. */
+  research?: boolean;
+  sources?: ConjureSource[];
+  geo?: { country: string | null; categories: string[]; route: string };
   error?: string;
   mode?: "live" | "mock";
   createdAt: string;
+  startedAt?: string;
   finishedAt?: string;
 }
 
@@ -51,7 +76,7 @@ export declare function hasConjureMention(text: unknown): boolean;
 export declare function formatForecast(prediction: Partial<LivePrediction> | null | undefined): string;
 
 export interface ConjureClient {
-  health(signal?: AbortSignal): Promise<{ ok: boolean; product: string; live: boolean }>;
+  health(signal?: AbortSignal): Promise<{ ok: boolean; product: string; live: boolean; search: boolean; queued: number; running: number; concurrency: number }>;
   start(options: PredictOptions & { question: string }, signal?: AbortSignal): Promise<LivePrediction>;
   get(id: string, signal?: AbortSignal): Promise<LivePrediction>;
   list(signal?: AbortSignal): Promise<LivePrediction[]>;
