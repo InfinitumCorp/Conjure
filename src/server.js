@@ -17,7 +17,7 @@ import { PlanLookup } from "./plans.js";
 import { PredictionService, publicView, modelSetup } from "./predict/service.js";
 import { SearchService } from "./search/index.js";
 import { modelUsage } from "./predict/openai.js";
-import { GuessGuard, clientIp } from "./guard.js";
+import { GuessGuard, clientIp, isLocalName } from "./guard.js";
 import { ConjureError as PredictError } from "./predict/vendor/conjure.ts";
 import { annotate, chooseClientIp, geoDataDir, geoEnabled } from "./geo.js";
 import { SettingsStore } from "./settings.js";
@@ -204,6 +204,18 @@ function principal(req) {
   return access.bySession(cookies(req)[COOKIE]);
 }
 
+// With no access token anyone who reaches the server is the local admin, so on a loopback
+// address it answers only to names that are this computer's own (or declared by the operator).
+const LOOPBACK_ONLY = /^(127\.|::1$|localhost$)/i.test(HOST);
+const nameOf = (url) => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "";
+  }
+};
+const DECLARED_HOSTS = [PUBLIC_URL && nameOf(PUBLIC_URL), ...(process.env.CONJURE_FRONT_HOSTS || "").split(",").map((h) => nameOf(`http://${h.trim()}`))].filter(Boolean);
+
 /**
  * Rejects cross-site writes: browsers send Origin on POST, and it must match this host, or the
  * listed front hostname the request came through (another site can't add X-Forwarded-Host).
@@ -370,6 +382,8 @@ async function runJob(req, res, who, job, label, geo, dir) {
   if (!liveModelConfigured() && !mockMode()) return res.writeHead(503).end("no live model is configured on this server");
   const space = access.spaceFor(who);
   const { plan } = await planOf(req, who);
+  // The account may have been blocked while the request body or the plan was on its way.
+  if (access.isBlocked(who)) return res.writeHead(403).end("this account can't use Conjure");
   if (jobsOf(space).length >= plan.concurrent) {
     return res.writeHead(409).end(plan.concurrent === 1 ? "a run is already in progress" : `your ${plan.name} plan runs ${plan.concurrent} builds at once; one has to finish first`);
   }
@@ -621,6 +635,17 @@ async function handleAdmin(req, res, url, who) {
       return rec ? json(res, 200, publicView(rec, { full: true })) : json(res, 404, { error: "no such prediction" });
     }
     if (write && p === "/api/admin/products") return json(res, 201, await access.addProduct(body, who));
+    if (req.method === "GET" && p === "/api/admin/users") {
+      return admin ? json(res, 200, access.listUsers()) : json(res, 403, { error: "admins only" });
+    }
+    const um = /^\/api\/admin\/users\/([\w-]+)\/(revoke|restore)$/.exec(p);
+    if (write && um) {
+      const blocked = um[2] === "revoke";
+      if (!(await access.setUserBlocked(um[1], blocked, who))) return json(res, 404, { error: "no such account" });
+      // A blocked account's runs stop now, not when they would have finished.
+      if (blocked) for (const j of jobsOf(access.spaceFor({ id: um[1] }))) j.controller.abort();
+      return json(res, 200, { id: um[1], blocked });
+    }
     let mm = /^\/api\/admin\/products\/([\w-]+)\/(rotate|revoke)$/.exec(p);
     if (write && mm) {
       if (mm[2] === "rotate") return json(res, 201, await access.rotateProduct(mm[1], who));
@@ -665,6 +690,9 @@ const server = http.createServer(guarded(async (req, res) => {
   if (!who) {
     if (req.method === "GET" && !isApi) return res.writeHead(303, { location: "/login" }).end();
     return json(res, 401, { error: "sign in required" });
+  }
+  if (who === LOCAL && LOOPBACK_ONLY && !isLocalName(req.headers.host, DECLARED_HOSTS)) {
+    return res.writeHead(403).end("open Conjure at http://localhost, or set CONJURE_PUBLIC_URL to the address you use");
   }
   if (req.method === "POST") {
     if (!sameOrigin(req)) return res.writeHead(403).end("cross-site request refused");
@@ -773,7 +801,8 @@ const server = http.createServer(guarded(async (req, res) => {
   if (req.method === "POST" && (url.pathname === "/api/conjure" || url.pathname === "/api/refine")) {
     let payload;
     try {
-      payload = await readJson(req);
+      // Room for a 4,000-character intent or change in any language: a character can be six bytes as JSON.
+      payload = await readJson(req, 64 * 1024);
     } catch {
       return res.writeHead(400).end("invalid JSON");
     }
@@ -819,7 +848,7 @@ const preview = http.createServer(guarded(async (req, res) => {
   // Paths are /<space>/<deliverable>/<file>. Run records stay private: only the deliverable's own files are served.
   // Checked on the resolved path, so "//", "./" or an encoded "../" can't dress up a private file's name.
   const parts = path.relative(OUT, file).split(path.sep);
-  if (parts.length < 3 || !SPACE_RE.test(parts[0])) return res.writeHead(404).end("not found");
+  if (parts.length < 3 || !SPACE_RE.test(parts[0]) || access.isBlockedSpace(parts[0])) return res.writeHead(404).end("not found");
   // Case-insensitive disks (and Windows' trailing dots, spaces and ":streams") open the same file under other names.
   const name = parts.at(-1).split(":")[0].replace(/[. ]+$/, "").toLowerCase();
   if (name === "transcript.jsonl" || (parts.length === 3 && name === "conjure.json")) return res.writeHead(404).end("not found");

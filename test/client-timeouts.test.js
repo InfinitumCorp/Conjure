@@ -32,3 +32,33 @@ test("the routes answer 502 when the server can't be reached", async () => {
   assert.equal(res.status, 502);
   assert.match((await res.json()).error, /couldn't be reached/);
 });
+
+test("a single request gives up when the server never answers, with or without a caller's signal", async () => {
+  const conjure = createConjure({ url: "http://conjure.test", key: "k", fetch: hung, requestTimeoutMs: 50 });
+  const signal = new AbortController().signal;
+  for (const run of [
+    () => conjure.start({ question: "will it rain?" }),
+    () => conjure.get("pr_1"),
+    () => conjure.list(signal),
+    () => conjure.handleMention("@conjure will it rain?", { wait: false }),
+  ]) {
+    await assert.rejects(run(), (e) => e.status === 504);
+  }
+});
+
+test("a caller can still cancel a single request", async () => {
+  const conjure = createConjure({ url: "http://conjure.test", key: "k", fetch: hung });
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new Error("stop")), 20);
+  await assert.rejects(conjure.start({ question: "will it rain?" }, controller.signal), /stop/);
+});
+
+test("the routes answer 502 instead of hanging when the server stalls", async () => {
+  const conjure = createConjure({ url: "http://conjure.test", key: "k", fetch: hung, requestTimeoutMs: 50 });
+  const handle = createConjureRoutes({ conjure, secret: "s" });
+  const res = await handle(new Request("http://product.test/api/conjure", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "@conjure will it rain?" }),
+  }), { user: "u1" });
+  assert.equal(res.status, 502);
+  assert.match((await res.json()).error, /Timed out/);
+});

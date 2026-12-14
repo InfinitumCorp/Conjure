@@ -51,6 +51,26 @@ describe("a refine that doesn't finish", () => {
     assert.deepEqual(await files(dir), before);
   });
 
+  test("folders it created are removed, so their names are free again", async () => {
+    const dir = await built();
+    const kept = path.join(dir, "assets", "empty");
+    await fs.mkdir(kept, { recursive: true });
+    let turn = 0;
+    const provider = {
+      name: "x", model: "x",
+      async turn() {
+        if (turn++) throw new Error("model server went away");
+        const write = (p, i) => ({ type: "tool_use", id: `t${i}`, name: "write_file", input: { path: p, contents: "half" } });
+        return { stop_reason: "tool_use", usage: {}, content: [write("extra/deep/new.js", 0), write("assets/more/new.js", 1)] };
+      },
+    };
+    await assert.rejects(refine({ dir, change: "add sound", provider }), /went away/);
+    await assert.rejects(fs.stat(path.join(dir, "extra")), { code: "ENOENT" });
+    await assert.rejects(fs.stat(path.join(dir, "assets", "more")), { code: "ENOENT" });
+    assert.ok((await fs.stat(kept)).isDirectory(), "folders that were already there stay");
+    await new Workspace(dir).write("extra", "now a file");
+  });
+
   test("a refine that finishes keeps its changes", async () => {
     const dir = await built();
     await refine({ dir, change: "add sound", provider: new MockProvider() });

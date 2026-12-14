@@ -30,3 +30,5 @@ const p = await conjure.get(id);           // p.status, p.round, p.report
 ```
 
 `handleMention` returns `null` when the text has no `@conjure`, so it is safe to call on every message. `formatForecast(prediction)` turns a forecast into a reply. Every forecast is visible to Infinitum staff on the Conjure dashboard, metered against this product's daily limit.
+
+Each request to Conjure gives up after 30 seconds (an interview after two minutes), so a stalled server can't hold your own request open. Change it with `createConjure({ …, requestTimeoutMs })`.

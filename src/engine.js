@@ -5,6 +5,7 @@ import path from "node:path";
 import { Workspace, WorkspaceError } from "./workspace.js";
 import { verifyWorkspace, formatFailures } from "./verify.js";
 import { attempts, totals } from "./pricing.js";
+import { writeAtomic } from "./atomic-write.js";
 
 export const PLAN_SCHEMA = {
   type: "object",
@@ -119,11 +120,14 @@ const TOOLS = [
 
 const RESERVED = new Set(["conjure.json", "transcript.jsonl"]);
 
-/** True when a model-supplied path names a Conjure-owned file, however it is spelled (./x, a/../x, X on case-insensitive disks, trailing dots or spaces). */
+/**
+ * True when a model-supplied path names a Conjure-owned file, however it is spelled (./x, a/../x, X on
+ * case-insensitive disks, trailing dots or spaces, Windows ":stream" names), or would make a folder of one.
+ */
 export function isReservedPath(p) {
   if (typeof p !== "string") return false;
-  const norm = path.posix.normalize(p.replace(/\\/g, "/")).replace(/[. ]+$/, "").toLowerCase();
-  return RESERVED.has(norm);
+  const top = path.posix.normalize(p.replace(/\\/g, "/")).split("/")[0];
+  return RESERVED.has(top.split(":")[0].replace(/[. ]+$/, "").toLowerCase());
 }
 
 // File system errors a model can cause with a bad path (reading a folder, writing under a file).
@@ -201,7 +205,9 @@ class Transcript {
     this.flush();
     if (!root) return;
     const body = this.lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
-    await fs.appendFile(path.join(root, "transcript.jsonl"), body, "utf8");
+    // The log is a side record: failing to write it (full disk) must not replace the run's outcome.
+    // Logged here only, not as an event: the message names a server path.
+    await fs.appendFile(path.join(root, "transcript.jsonl"), body, "utf8").catch((e) => console.error(`Conjure: transcript not saved: ${e.message}`));
   }
 }
 
@@ -418,7 +424,7 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
       createdAt: new Date().toISOString(),
       history: [],
     };
-    await workspace.write("conjure.json", JSON.stringify(manifest, null, 2));
+    await saveManifest(workspace, manifest);
     emit({ type: "done", manifest, workspace: workspace.root });
     return { ...manifest, workspace: workspace.root };
   } catch (err) {
@@ -429,14 +435,24 @@ export async function conjure({ intent, provider, outDir, maxTurns = 30, maxRepa
   }
 }
 
+/**
+ * Replaces conjure.json in one step: a write that fails halfway would otherwise leave a build that
+ * can't be opened or refined. It is our own record, so the model's file size limit doesn't apply.
+ */
+const saveManifest = (workspace, manifest) => writeAtomic(workspace.resolve("conjure.json"), JSON.stringify(manifest, null, 2));
+
 /** The deliverable's own files as they are now; the returned function puts them back. */
 async function snapshot(workspace) {
   const own = async () => (await workspace.list()).filter((f) => !RESERVED.has(f));
   const saved = new Map();
   for (const f of await own()) saved.set(f, await fs.readFile(workspace.resolve(f)));
+  const folders = new Set((await workspace.entries()).folders);
   return async () => {
     for (const f of await own()) if (!saved.has(f)) await fs.rm(workspace.resolve(f), { force: true });
     for (const [f, data] of saved) await fs.writeFile(workspace.resolve(f), data);
+    // Folders the run made would block a later file of the same name. Deepest first; rmdir
+    // only removes an empty one.
+    for (const d of (await workspace.entries()).folders.reverse()) if (!folders.has(d)) await fs.rmdir(workspace.resolve(d));
   };
 }
 
@@ -490,7 +506,7 @@ ${change.trim()}
       verification: { ok: report.ok, repairs, results: report.results },
       history: [...(manifest.history ?? []), entry],
     };
-    await workspace.write("conjure.json", JSON.stringify(updated, null, 2));
+    await saveManifest(workspace, updated);
     restore = null; // recorded: the change stands
     emit({ type: "done", manifest: updated, workspace: workspace.root, refinement: entry });
     return { ...updated, workspace: workspace.root, refinement: entry };

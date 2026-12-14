@@ -80,3 +80,20 @@ export class GuessGuard {
     }
   }
 }
+
+/**
+ * Whether a Host header can't have been pointed at this computer by someone else's DNS: an IP
+ * address, localhost, or a name the operator declared. A server with no sign-in checks this,
+ * because a web page whose domain resolves to 127.0.0.1 ("DNS rebinding") is same-origin with it.
+ */
+export function isLocalName(host, declared = []) {
+  if (!host) return true; // browsers always send one
+  let name;
+  try {
+    name = new URL(`http://${host}`).hostname.replace(/\.$/, "");
+  } catch {
+    return false;
+  }
+  if (net.isIP(name.replace(/^\[|\]$/g, ""))) return true;
+  return name === "localhost" || name.endsWith(".localhost") || declared.includes(name);
+}
