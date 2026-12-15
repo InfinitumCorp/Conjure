@@ -262,7 +262,12 @@ export function createConjureRoutes({ conjure, secret, prefix = "/api/conjure", 
       }
       return reply(404, { error: "not found" });
     } catch (err) {
-      if (err instanceof ConjureApiError) return reply(err.status === 429 ? 429 : 502, { error: err.message });
+      if (err instanceof ConjureApiError) {
+        // The person's own limit or mistake, or a forecast that's gone, is passed on. A refused key or
+        // a wrong address is the product's setup, so it stays a 502 like any fault on Conjure's side.
+        const theirs = err.status === 429 || err.status === (request.method === "POST" ? 400 : 404);
+        return reply(theirs ? err.status : 502, { error: err.message });
+      }
       // fetch rejects with a TypeError when the server can't be reached. That is Conjure being
       // down, and must not surface as a crash in the product's own request handler.
       if (err instanceof TypeError || err?.name === "TimeoutError") return reply(502, { error: "Conjure couldn't be reached. Try again shortly." });
