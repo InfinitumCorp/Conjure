@@ -222,7 +222,7 @@ export class AccessStore {
     const sl = String(slug ?? "").trim().toLowerCase();
     if (!/^[a-z][a-z0-9-]{1,30}$/.test(sl)) throw new Error("slug must be 2-31 lowercase letters, digits or hyphens");
     if (this.data.products.some((p) => p.slug === sl && !p.revokedAt)) throw new Error(`${sl} already has an active key; rotate it instead`);
-    return this.issueProduct(sl, String(name ?? "").trim().slice(0, 80) || KNOWN_PRODUCTS[sl] || sl, dailyLimit, by);
+    return this.issueProduct(sl, String(name ?? "").trim().slice(0, 80) || (Object.hasOwn(KNOWN_PRODUCTS, sl) ? KNOWN_PRODUCTS[sl] : sl), dailyLimit, by);
   }
 
   async issueProduct(slug, name, dailyLimit, by) {
