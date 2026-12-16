@@ -501,7 +501,9 @@ async function handleSearch(req, res, url, who, product) {
       return json(res, 200, r);
     } catch (err) {
       log("failed");
-      return json(res, err.status || 502, { error: err.message });
+      // Only "wait" and "unavailable" are passed on. A model server's 401 or 404 is this server's
+      // fault, and would read to the product as a refused key or a missing resource.
+      return json(res, err.status === 429 || err.status === 503 ? err.status : 502, { error: err.message });
     }
   }
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
