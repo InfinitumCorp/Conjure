@@ -187,6 +187,11 @@ const SECRET_PATTERNS = [
   ['github-token', /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})\b/g],
   ['anthropic-key', /\bsk-ant-[A-Za-z0-9_-]{20,}\b/g],
   ['api-key', /\bsk-[A-Za-z0-9]{32,}\b/g],
+  // OpenAI project, service-account and admin keys have "-" and "_" in them.
+  ['api-key', /\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}/g],
+  ['stripe-key', /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g],
+  // Conjure's own product keys (access.js).
+  ['conjure-key', /\bcjp_[a-z][a-z0-9-]{1,30}_[A-Za-z0-9_-]{32,}/g],
   ['slack-token', /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g],
   ['google-api-key', /\bAIza[0-9A-Za-z_-]{35}\b/g],
   ['jwt', /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g],
