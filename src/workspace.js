@@ -2,6 +2,7 @@
 // confined to the workspace root before any read or write.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { isTempOf } from "./atomic-write.js";
 
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_FILES = 60;
@@ -104,7 +105,8 @@ export class Workspace {
         if (e.isDirectory()) {
           folders.push(this.rel(full));
           await walk(full);
-        } else files.push(this.rel(full));
+        // A half-written record left by a killed process is not one of the build's files.
+        } else if (dir !== this.root || !isTempOf(e.name, "conjure.json")) files.push(this.rel(full));
       }
     };
     await walk(this.root);
