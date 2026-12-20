@@ -524,6 +524,7 @@ export class ActionRegistry {
     } catch (err) {
       o.objects = saved.objects;
       o.links = saved.links;
+      o.revision++;
       throw err;
     }
   }

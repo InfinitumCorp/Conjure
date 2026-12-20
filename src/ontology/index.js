@@ -1,4 +1,5 @@
-export { Ontology, OntologyError, matchWhere, PROPERTY_TYPES, CARDINALITIES, AGGREGATES, FORMAT } from "./registry.js";
+export { Ontology, OntologyError, matchWhere, computeAggregate, PROPERTY_TYPES, CARDINALITIES, AGGREGATES, FORMAT } from "./registry.js";
+export { QueryEngine, MAX_DEPTH, MAX_NODES, MAX_PATHS, MAX_LIMIT } from "./query.js";
 export { Lineage, LINEAGE_FORMAT, NODE_KINDS, nodeId } from "./lineage.js";
 export { ActionRegistry, AuditLog, PolicySet, canonicalJSON, checkPrincipal, AUDIT_FORMAT, PARAM_TYPES, OUTCOMES } from "./actions.js";
 export {
