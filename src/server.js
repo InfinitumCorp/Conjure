@@ -22,6 +22,8 @@ import { GuessGuard, clientIp, isLocalName } from "./guard.js";
 import { ConjureError as PredictError } from "./predict/vendor/conjure.ts";
 import { annotate, chooseClientIp, geoDataDir, geoEnabled } from "./geo.js";
 import { SettingsStore } from "./settings.js";
+import { OntologyService } from "./ontology/service.js";
+import { handleOntology, ontologyPrincipal } from "./ontology/http.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.resolve(here, "..", "public");
@@ -43,6 +45,15 @@ const MOCK_DELAY = Number(process.env.CONJURE_MOCK_DELAY || 0);
 const DATA = path.resolve(process.env.CONJURE_DATA || "conjure-data");
 const access = await new AccessStore({ file: path.join(DATA, "access.json"), ownerToken: ACCESS_TOKEN }).load();
 const settings = await new SettingsStore(path.join(DATA, "settings.json")).load();
+// The governed ontology (objects, links, metrics, lineage, actions, audit), stored in DATA/ontology.
+// A stored file that fails validation turns the ontology API off; the server itself still starts.
+let ontology = null;
+try {
+  ontology = await new OntologyService({ dir: path.join(DATA, "ontology") }).load();
+  if (ontology.auditError) console.error(`ontology: ${ontology.auditError}; actions are off`);
+} catch (err) {
+  console.error(`ontology unavailable: ${err.message}`);
+}
 let geoWarned = false;
 function geoAnnotation(req, body, text) {
   if (!geoEnabled(process.env, settings.geoRouting)) return null;
@@ -721,6 +732,10 @@ const server = http.createServer(guarded(async (req, res) => {
     return json(res, 200, { name: p.name || who.name, username: p.username || "", email: p.email || "", role: who.role, local: who.id === "local" });
   }
   if (url.pathname.startsWith("/api/admin/")) return handleAdmin(req, res, url, who);
+  if (url.pathname === "/api/ontology" || url.pathname.startsWith("/api/ontology/")) {
+    if (!ontology) return json(res, 503, { error: "the ontology is unavailable on this server", code: "unavailable" });
+    return handleOntology(req, res, url, { service: ontology, principal: ontologyPrincipal(who, { blocked: access.isBlocked(who) }) });
+  }
 
   if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/dashboard")) {
     return serveFile(res, path.join(PUBLIC, who.kind === "user" ? "index.html" : "dashboard.html"));
