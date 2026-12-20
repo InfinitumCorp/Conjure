@@ -1,7 +1,8 @@
 // Conjure's own domain, declared once: what a prompt, a generation (a build run), an asset,
 // a model, a project and a user are, how they connect, and how the headline numbers are computed.
-import { Ontology } from "./registry.js";
+import { Ontology, OntologyError } from "./registry.js";
 import { Lineage, nodeId } from "./lineage.js";
+import { ActionRegistry, PolicySet } from "./actions.js";
 
 export const GENERATION_STATUSES = Object.freeze(["queued", "running", "done", "failed", "cancelled"]);
 export const ASSET_STATUSES = Object.freeze(["draft", "published", "archived"]);
@@ -180,4 +181,85 @@ export function seedConjureLineage(ontology, lineage = new Lineage({ now: ontolo
   for (const n of CONJURE_LINEAGE_NODES) lineage.addNode(n);
   for (const [a, b] of CONJURE_LINEAGE_EDGES) lineage.addEdge(a, b);
   return lineage;
+}
+
+// ---- governance: who may see what, and the actions agents may take ----
+
+/**
+ * Owners and admins see every row; members see their own users, prompts and generations.
+ * A generation's error text can hold internal paths and model output, so only owners and
+ * admins read it. Asset and Model rows are open to any signed-in principal.
+ */
+export const CONJURE_POLICIES = Object.freeze({
+  rows: [
+    { name: "staff-all-users", objectType: "User", roles: ["owner", "admin"] },
+    { name: "member-self", objectType: "User", roles: ["member"], where: { id: "$principal.id" } },
+    { name: "staff-all-prompts", objectType: "Prompt", roles: ["owner", "admin"] },
+    { name: "member-own-prompts", objectType: "Prompt", roles: ["member"], where: { userId: "$principal.id" } },
+    { name: "staff-all-generations", objectType: "Generation", roles: ["owner", "admin"] },
+    { name: "member-own-generations", objectType: "Generation", roles: ["member"], where: { userId: "$principal.id" } },
+  ],
+  columns: [
+    { objectType: "Generation", property: "error", read: ["owner", "admin"], write: ["owner", "admin"] },
+    { objectType: "User", property: "plan", read: ["owner", "admin", "member"], write: ["owner"] },
+    { objectType: "User", property: "blocked", read: ["owner", "admin"], write: ["owner", "admin"] },
+  ],
+});
+
+/** Plan for regenerate: a new queued Generation for the same prompt, on the same or a chosen model. */
+function planRegenerate({ now, params, principal, target, ontology }) {
+  const prompt = ontology.linked("fromPrompt", "Generation", target.id)[0]?.object;
+  const prevModel = ontology.linked("usesModel", "Generation", target.id)[0]?.object;
+  const modelId = params.modelId ?? prevModel?.id;
+  if (params.modelId !== undefined && !ontology.hasObject("Model", params.modelId)) {
+    throw new OntologyError("precondition_failed", `regenerate: model ${JSON.stringify(params.modelId)} does not exist`);
+  }
+  let n = 1;
+  while (ontology.hasObject("Generation", `${target.id}-r${n}`)) n++;
+  const id = `${target.id}-r${n}`;
+  const ops = [{
+    op: "put",
+    type: "Generation",
+    object: { id, status: "queued", verified: false, latencyMs: null, startedAt: now, finishedAt: null, userId: principal.id },
+  }];
+  if (prompt) ops.push({ op: "link", link: "fromPrompt", source: id, target: prompt.id });
+  if (modelId !== undefined) ops.push({ op: "link", link: "usesModel", source: id, target: modelId });
+  return ops;
+}
+
+export const CONJURE_ACTIONS = Object.freeze([
+  {
+    name: "regenerate",
+    objectType: "Generation",
+    description: "Queue a new generation for the same prompt, optionally on another model",
+    roles: ["owner", "admin", "member"],
+    parameters: { modelId: { type: "string", maxLength: 256, description: "Model.id to run on; defaults to the original model" } },
+    preconditions: [{ where: { status: { in: ["done", "failed", "cancelled"] } }, message: "only a finished generation can be regenerated" }],
+    plan: planRegenerate,
+  },
+  {
+    name: "publish_asset",
+    objectType: "Asset",
+    description: "Publish a draft asset",
+    roles: ["owner", "admin"],
+    parameters: { note: { type: "string", maxLength: 500 } },
+    preconditions: [{ where: { status: "draft" }, message: "only a draft asset can be published" }],
+    set: { status: "published", publishedAt: "$now" },
+  },
+  {
+    name: "archive_asset",
+    objectType: "Asset",
+    description: "Archive an asset so it is no longer offered",
+    roles: ["owner", "admin"],
+    parameters: { reason: { type: "string", maxLength: 500 } },
+    preconditions: [{ where: { status: { ne: "archived" } }, message: "the asset is already archived" }],
+    set: { status: "archived", archivedAt: "$now" },
+  },
+]);
+
+/** Conjure's governed action surface: policies plus the three seeded actions, over one ontology. */
+export function seedConjureActions(ontology, { policies = new PolicySet(CONJURE_POLICIES), audit } = {}) {
+  const actions = new ActionRegistry({ ontology, policies, audit });
+  for (const a of CONJURE_ACTIONS) actions.register(a);
+  return actions;
 }

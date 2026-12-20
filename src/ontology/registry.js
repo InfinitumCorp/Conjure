@@ -266,6 +266,7 @@ export class Ontology {
     this.metrics = new Map(); // name -> def
     this.objects = new Map(); // type -> Map(pk -> props)
     this.links = new Map(); // linkType -> Map(linkKey -> { source, target, createdAt })
+    this.revision = 0; // bumped on every object/link write so query indexes know when to rebuild
   }
 
   #stamp() {
@@ -312,6 +313,7 @@ export class Ontology {
     const rec = { ...next, version, createdAt: prev.createdAt, updatedAt: at, history: [...prev.history, change] };
     this.objectTypes.set(next.name, rec);
     this.objects.set(next.name, migrated);
+    this.revision++;
     return clone(rec);
   }
 
@@ -429,6 +431,7 @@ export class Ontology {
     if (type.deprecated) fail("deprecated", `${type.name} is deprecated: ${type.deprecated}`);
     const clean = this.#validate(type, props);
     this.objects.get(type.name).set(String(clean[type.primaryKey]), clean);
+    this.revision++;
     return clone(clean);
   }
 
@@ -458,6 +461,7 @@ export class Ontology {
     const key = String(pk);
     const removed = this.objects.get(typeName).delete(key);
     if (removed) {
+      this.revision++;
       for (const [name, lt] of this.linkTypes) {
         const store = this.links.get(name);
         for (const [k, e] of store) {
@@ -499,12 +503,15 @@ export class Ontology {
     }
     const edge = { source: s, target: t, createdAt: this.#stamp() };
     store.set(k, edge);
+    this.revision++;
     return clone(edge);
   }
 
   unlink(linkName, sourcePk, targetPk) {
     this.#linkType(linkName);
-    return this.links.get(linkName).delete(linkKey(String(sourcePk), String(targetPk)));
+    const removed = this.links.get(linkName).delete(linkKey(String(sourcePk), String(targetPk)));
+    if (removed) this.revision++;
+    return removed;
   }
 
   /**
@@ -603,7 +610,8 @@ export class Ontology {
   }
 }
 
-function computeAggregate(m, rows) {
+/** Apply a metric definition's aggregate to rows it already selected. Used by the query engine. */
+export function computeAggregate(m, rows) {
   const n = rows.length;
   switch (m.aggregate) {
     case "count":
