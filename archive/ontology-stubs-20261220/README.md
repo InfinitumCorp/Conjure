@@ -1,0 +1,1 @@
+First ontology stubs (20 Dec 2026), kept for history. They never ran: the .js files held TypeScript syntax, the tests imported paths that do not exist, and test/ontology/ is outside the npm test glob. Replaced by src/ontology/registry.js, src/ontology/conjure.js and test/ontology.test.js.

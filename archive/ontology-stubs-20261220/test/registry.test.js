@@ -1,7 +1,6 @@
-
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OntologyRegistry } from "../src/ontology/registry.js";
+import { OntologyRegistry } from "../ontology/registry.js";
 
 test("OntologyRegistry should register and retrieve object types", () => {
   const registry = new OntologyRegistry();
@@ -9,7 +8,7 @@ test("OntologyRegistry should register and retrieve object types", () => {
     id: 'test',
     name: 'Test',
     schemaVersion: 1,
-    properties: { val: 'string' as const },
+    properties: { val: 'string' },
     tags: [],
     createdAt: Date.now()
   };
