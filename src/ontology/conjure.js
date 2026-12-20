@@ -1,6 +1,7 @@
 // Conjure's own domain, declared once: what a prompt, a generation (a build run), an asset,
 // a model, a project and a user are, how they connect, and how the headline numbers are computed.
 import { Ontology } from "./registry.js";
+import { Lineage, nodeId } from "./lineage.js";
 
 export const GENERATION_STATUSES = Object.freeze(["queued", "running", "done", "failed", "cancelled"]);
 export const ASSET_STATUSES = Object.freeze(["draft", "published", "archived"]);
@@ -143,4 +144,40 @@ export function seedConjureOntology(ontology = new Ontology()) {
   for (const l of CONJURE_LINK_TYPES) if (!ontology.getLinkType(l.name)) ontology.registerLinkType(l);
   for (const m of CONJURE_METRICS) if (!ontology.getMetric(m.name)) ontology.registerMetric(m);
   return ontology;
+}
+
+// Where Conjure's ontology data comes from and who reads it. The ids name real files and routes.
+export const CONJURE_LINEAGE_NODES = Object.freeze([
+  { id: "source:workspace/conjure.json", description: "Per-deliverable build record written by the engine (src/workspace.js)", owner: "engine" },
+  { id: "source:workspace/transcript.jsonl", description: "Per-deliverable model transcript", owner: "engine" },
+  { id: "source:settings/models", description: "Configured model providers (src/llm-registry.js, src/settings.js)", owner: "settings" },
+  { id: "source:access/users", description: "Users and product keys (src/access.js)", owner: "access" },
+  { id: "transformation:engine.run", description: "Build run: prompt -> plan -> files -> verification (src/engine.js)" },
+  { id: "transformation:workspace.files", description: "Files a run left in its deliverable folder (src/workspace.js)" },
+  { id: "consumer:api/history", description: "GET /api/history" },
+  { id: "consumer:api/status", description: "GET /api/status (plan usage)" },
+  { id: "consumer:api/download", description: "GET /api/download (zipped deliverable)" },
+]);
+
+export const CONJURE_LINEAGE_EDGES = Object.freeze([
+  ["source:workspace/conjure.json", "transformation:engine.run"],
+  ["source:workspace/transcript.jsonl", "transformation:engine.run"],
+  ["transformation:engine.run", nodeId.object("Generation")],
+  ["transformation:engine.run", nodeId.object("Prompt")],
+  ["source:settings/models", nodeId.object("Model")],
+  ["source:access/users", nodeId.object("User")],
+  ["transformation:workspace.files", nodeId.object("Asset")],
+  ["transformation:engine.run", "transformation:workspace.files"],
+  [nodeId.object("Generation"), "consumer:api/history"],
+  [nodeId.object("Prompt"), "consumer:api/history"],
+  [nodeId.metric("generation_count"), "consumer:api/status"],
+  [nodeId.object("Asset"), "consumer:api/download"],
+]);
+
+/** Lineage for Conjure: the governed graph derived from the ontology plus its real sources and consumers. */
+export function seedConjureLineage(ontology, lineage = new Lineage({ now: ontology.now })) {
+  lineage.syncFromOntology(ontology);
+  for (const n of CONJURE_LINEAGE_NODES) lineage.addNode(n);
+  for (const [a, b] of CONJURE_LINEAGE_EDGES) lineage.addEdge(a, b);
+  return lineage;
 }
