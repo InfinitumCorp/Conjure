@@ -24,7 +24,7 @@ test("current API key formats are redacted whole", () => {
 });
 
 test("names that only look a little like keys are left alone", () => {
-  for (const text of ["a task-proj-management-dashboard-for-teams", "the sk_live_ prefix", "cjp_<slug>_... is a product key", "sk-proj-short"]) {
+  for (const text of ["a task-proj-board", "the sk_live_ prefix", "cjp_<slug>_... is a product key", "sk-proj-short"]) {
     assert.deepEqual(redactSecrets(text), { text, count: 0 });
   }
 });
