@@ -194,6 +194,9 @@ describe("server with sign-in (CONJURE_ACCESS_TOKEN set)", () => {
     assert.equal((await fetch(`${s.preview}/${done.dir}/index.html`)).status, 404, "builds are only served under their account's space");
     assert.equal((await fetch(`${s.preview}/${space}/${done.dir}/conjure.json`)).status, 404);
     assert.equal((await fetch(`${s.preview}/${space}/${done.dir}/transcript.jsonl`)).status, 404);
+    // What a process killed mid-write leaves behind is a copy of the run record.
+    fs.writeFileSync(path.join(s.out, space, done.dir, "conjure.json.4242.tmp"), "{}");
+    assert.equal((await fetch(`${s.preview}/${space}/${done.dir}/conjure.json.4242.tmp`)).status, 404);
     // Odd spellings of the same private files must not slip past the check.
     assert.equal((await fetch(`${s.preview}/${space}/${done.dir}//conjure.json`)).status, 404);
     assert.equal((await fetch(`${s.preview}/${space}/${done.dir}/Conjure.JSON`)).status, 404);

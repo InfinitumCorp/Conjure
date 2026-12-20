@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Anthropic from "@anthropic-ai/sdk";
+import { isTempOf } from "./atomic-write.js";
 import { conjure, refine, ConjureError, ConjureCancelled } from "./engine.js";
 import { makeProvider, liveModelConfigured, mockMode, DEFAULT_OUT } from "./config.js";
 import { ModelServerError } from "./providers.js";
@@ -501,7 +502,9 @@ async function handleSearch(req, res, url, who, product) {
       return json(res, 200, r);
     } catch (err) {
       log("failed");
-      return json(res, err.status || 502, { error: err.message });
+      // Only "wait" and "unavailable" are passed on. A model server's 401 or 404 is this server's
+      // fault, and would read to the product as a refused key or a missing resource.
+      return json(res, err.status === 429 || err.status === 503 ? err.status : 502, { error: err.message });
     }
   }
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
@@ -851,7 +854,7 @@ const preview = http.createServer(guarded(async (req, res) => {
   if (parts.length < 3 || !SPACE_RE.test(parts[0]) || access.isBlockedSpace(parts[0])) return res.writeHead(404).end("not found");
   // Case-insensitive disks (and Windows' trailing dots, spaces and ":streams") open the same file under other names.
   const name = parts.at(-1).split(":")[0].replace(/[. ]+$/, "").toLowerCase();
-  if (name === "transcript.jsonl" || (parts.length === 3 && name === "conjure.json")) return res.writeHead(404).end("not found");
+  if (name === "transcript.jsonl" || (parts.length === 3 && (name === "conjure.json" || isTempOf(name, "conjure.json")))) return res.writeHead(404).end("not found");
   return serveFile(res, file);
 }));
 

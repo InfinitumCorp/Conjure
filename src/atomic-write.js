@@ -5,6 +5,9 @@ import fs from "node:fs/promises";
 
 const pending = new Map(); // file -> the last write queued for it
 
+/** True for the temp copy of `base` that a process killed mid-write leaves behind. */
+export const isTempOf = (name, base) => name.startsWith(`${base}.`) && /^\d+\.tmp$/.test(name.slice(base.length + 1));
+
 export function writeAtomic(file, data, options) {
   const write = async () => {
     const tmp = `${file}.${process.pid}.tmp`;

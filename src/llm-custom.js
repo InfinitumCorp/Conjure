@@ -19,7 +19,9 @@ export class CustomProvider {
     this.listed = null;
     this.listedAt = -Infinity;
     if (entry.kind === "gemini") {
-      const pins = { ...(entry.smart?.[0] ? { GEMINI_SMART_MODEL: entry.smart[0] } : {}), ...(entry.fast?.[0] ? { GEMINI_FAST_MODEL: entry.fast[0] } : {}) };
+      // Only a list names a model to pin: "auto" is a string, and its first letter is not one.
+      const pin = (name, list) => (Array.isArray(list) && list[0] ? { [name]: list[0] } : {});
+      const pins = { ...pin("GEMINI_SMART_MODEL", entry.smart), ...pin("GEMINI_FAST_MODEL", entry.fast) };
       this.google = new GoogleRouter({ env: { GEMINI_API_KEY: this.key, ...pins }, fetchImpl, now, timeoutMs });
     }
   }
