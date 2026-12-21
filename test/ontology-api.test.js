@@ -180,6 +180,16 @@ describe("HTTP and agent routes", () => {
     assert.ok(up.body.upstream.some((n) => n.id === "source:workspace/conjure.json"));
     assert.equal((await h.call("owner", "GET", "/api/ontology/lineage/impact")).status, 400);
     assert.equal((await h.call("owner", "GET", "/api/ontology/lineage/impact?node=ghost")).status, 404);
+    assert.equal((await h.call("owner", "GET", "/api/ontology/lineage/upstream?node=ghost")).status, 404);
+    // maxDepth bounds the walk; malformed values are rejected rather than ignored
+    const o = encodeURIComponent("object:Generation");
+    const full = await h.call("owner", "GET", `/api/ontology/lineage/upstream?node=${o}`);
+    const one = await h.call("owner", "GET", `/api/ontology/lineage/upstream?node=${o}&maxDepth=1`);
+    assert.equal(one.status, 200);
+    assert.ok(one.body.upstream.length >= 1 && one.body.upstream.every((x) => x.depth === 1));
+    assert.ok(one.body.upstream.length <= full.body.upstream.length);
+    assert.equal((await h.call("owner", "GET", `/api/ontology/lineage/upstream?node=${o}&maxDepth=abc`)).status, 400);
+    assert.equal((await h.call("owner", "GET", `/api/ontology/lineage/impact?node=${o}&maxDepth=-1`)).status, 400);
   });
 
   test("actions: dry run changes nothing, commit persists, denials and failed checks are audited", async () => {
