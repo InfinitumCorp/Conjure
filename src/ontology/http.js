@@ -204,6 +204,7 @@ async function route(req, url, service, principal) {
   if (head === "actions" && n === 2 && POST) {
     const body = await readBody(req);
     if (Object.prototype.hasOwnProperty.call(body, "principal")) throw new OntologyError("invalid_query", "principal cannot be passed in the body");
+    if (body.dryRun !== undefined && typeof body.dryRun !== "boolean") throw new OntologyError("invalid_query", "dryRun must be true or false");
     const out = await service.runAction(a, { principal, target: body.target, params: body.params, dryRun: body.dryRun === true });
     return ok(out, out.outcome === "committed" ? 201 : 200);
   }

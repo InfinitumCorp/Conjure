@@ -212,6 +212,10 @@ describe("HTTP and agent routes", () => {
     assert.equal(dry.body.outcome, "dry_run");
     assert.equal(dry.body.plan[0].changes.status, "published");
     assert.equal(service.ontology.getObject("Asset", "a1").status, "draft");
+    // a non-boolean dryRun must be rejected, never silently treated as a real commit
+    const strDry = await h.call("owner", "POST", "/api/ontology/actions/publish_asset", { target: "a1", params: { note: "ship" }, dryRun: "true" });
+    assert.equal(strDry.status, 400);
+    assert.equal(service.ontology.getObject("Asset", "a1").status, "draft");
 
     const denied = await h.call("alice", "POST", "/api/ontology/actions/publish_asset", { target: "a1" });
     assert.equal(denied.status, 403);
