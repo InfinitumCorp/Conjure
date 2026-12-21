@@ -132,6 +132,7 @@ test("policy rules fail closed when a principal reference does not resolve", () 
   assert.equal(d.canSeeRow(alice, "Asset", { status: "published" }), true);
   assert.equal(d.canSeeRow(owner, "Asset", { status: "draft" }), true);
   assert.throws(() => new PolicySet({ rows: [{ objectType: "Asset", effect: "maybe" }] }), code("invalid_policy"));
+  assert.throws(() => new PolicySet({ rows: [{ objectType: "Asset", effect: null }] }), code("invalid_policy"));
   assert.deepEqual(PolicySet.fromJSON(JSON.parse(JSON.stringify(d.toJSON()))).toJSON(), d.toJSON());
 });
 

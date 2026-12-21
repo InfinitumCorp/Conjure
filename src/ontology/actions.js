@@ -122,7 +122,7 @@ export class PolicySet {
 
   addRowRule(rule) {
     if (!isPlain(rule) || typeof rule.objectType !== "string") fail("invalid_policy", "row rule needs an objectType");
-    const effect = rule.effect ?? "allow";
+    const effect = rule.effect === undefined ? "allow" : rule.effect;
     if (effect !== "allow" && effect !== "deny") fail("invalid_policy", `row rule effect must be allow or deny`);
     if (rule.where !== undefined && !isPlain(rule.where)) fail("invalid_policy", "row rule where must be an object");
     const rec = { name: String(rule.name ?? `${effect}:${rule.objectType}`), objectType: rule.objectType, effect, roles: checkRoles(rule.roles, `row rule ${rule.name ?? rule.objectType}`), where: clone(rule.where) };
