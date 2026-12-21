@@ -448,6 +448,7 @@ export class ActionRegistry {
     try {
       checkPrincipal(principal);
       action = this.#action(name);
+      if (typeof dryRun !== "boolean") fail("invalid_params", "dryRun must be true or false");
       if (principal.blocked === true) fail("forbidden", `${principal.id} is blocked`);
       if (!roleOk(action.roles, principal.role)) fail("forbidden", `role ${principal.role} may not run ${action.name}`);
       if (base.target === null) fail("invalid_params", `${action.name}: target is required`);

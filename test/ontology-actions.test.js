@@ -281,3 +281,11 @@ test("tampering with a saved audit log is detected on load", async () => {
 test("canonicalJSON sorts keys so equal entries hash the same", () => {
   assert.equal(canonicalJSON({ b: 1, a: [{ d: 2, c: null }], e: undefined }), '{"a":[{"c":null,"d":2}],"b":1}');
 });
+
+test("run() rejects a non-boolean dryRun without committing", () => {
+  const { o, actions } = world();
+  for (const dryRun of ["true", 1, null, {}]) {
+    assert.throws(() => actions.run("archive_asset", { principal: owner, target: "a1", dryRun }), code("invalid_params"));
+  }
+  assert.equal(o.getObject("Asset", "a1").status, "draft");
+});
