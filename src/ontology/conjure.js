@@ -137,6 +137,15 @@ export const CONJURE_METRICS = Object.freeze([
     description: "Number of generations in any state.",
     tags: ["volume"],
   },
+  {
+    name: "asset_published_count",
+    objectType: "Asset",
+    aggregate: "count",
+    where: { status: "published" },
+    unit: "assets",
+    description: "Number of assets whose status is published.",
+    tags: ["volume"],
+  },
 ]);
 
 /** Add Conjure's object types, links and metrics to an ontology (a new one if none is given). */
