@@ -1,0 +1,51 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildStats } from "../src/ontology/stats.js";
+
+const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url));
+
+async function fixture(t) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "conjure-stats-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const mk = async (name, m) => {
+    await fs.mkdir(path.join(dir, "out", name), { recursive: true });
+    await fs.writeFile(path.join(dir, "out", name, "conjure.json"), typeof m === "string" ? m : JSON.stringify(m));
+  };
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m1", files: ["a.html"] };
+  await mk("one", { ...base, durationMs: 1000, verification: { ok: true } });
+  await mk("two", { ...base, durationMs: 3000, verification: { ok: true } });
+  await mk("three", { ...base, durationMs: 500, verification: { ok: false } });
+  await mk("broken", "{not json");
+  return dir;
+}
+
+test("buildStats reads governed metrics from a flat build folder", async (t) => {
+  const dir = await fixture(t);
+  const s = await buildStats(path.join(dir, "out"));
+  assert.equal(s.builds, 3);
+  assert.equal(s.count, 3);
+  assert.ok(Math.abs(s.successRate - 2 / 3) < 1e-9);
+  assert.equal(s.latencyAvgMs, 2000);
+  assert.equal(s.latencyP95Ms, 3000);
+});
+
+test("buildStats on a missing folder is empty, not an error", async () => {
+  const s = await buildStats("/nonexistent-conjure-dir");
+  assert.equal(s.builds, 0);
+});
+
+test("conjure stats prints the metrics", async (t) => {
+  const dir = await fixture(t);
+  const r = await new Promise((res) =>
+    execFile(process.execPath, [CLI, "stats", "--out", path.join(dir, "out")], { cwd: dir, env: { ...process.env, CONJURE_DATA: path.join(dir, "data") } }, (err, stdout, stderr) => res({ code: err?.code ?? 0, stdout, stderr })),
+  );
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /3 build\(s\)/);
+  assert.match(r.stdout, /success rate\s+66\.7%/);
+  assert.match(r.stdout, /latency p95\s+3000 ms/);
+});

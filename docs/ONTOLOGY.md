@@ -347,3 +347,7 @@ policies, dry runs and audit apply as for the REST routes.
 5. **New lineage**: add to `CONJURE_LINEAGE_NODES` and `CONJURE_LINEAGE_EDGES`, using real file and
    route names.
 6. Add tests next to the existing `test/ontology-*.test.js` files. `npm test` runs every `test/*.test.js`.
+
+## Command line: `conjure stats`
+
+`conjure stats [--out <dir>]` loads every `<dir>/*/conjure.json` into an in-memory Conjure ontology (the same `ingestBuild` the server uses) and prints the governed metrics `generation_count`, `generation_success_rate`, `generation_latency_avg_ms` and `generation_latency_p95_ms`. Nothing is written to disk. The code is `src/ontology/stats.js`.

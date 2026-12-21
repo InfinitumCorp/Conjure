@@ -13,6 +13,7 @@ Usage:
   conjure refine <dir> "<change>"      apply a change to an existing deliverable
   conjure zip <dir> [--out file.zip]   package a deliverable as a zip
   conjure list [--out <dir>]           list deliverables, newest first
+  conjure stats [--out <dir>]          success rate and latency of past builds (ontology metrics)
 
 Options:
   --mock     run offline with the scripted test provider (never a default; live models only otherwise)
@@ -107,6 +108,21 @@ if (positionals[0] === "list" && positionals.length === 1) {
     const when = new Date(at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" });
     console.log(`${m.verification?.ok ? "✓" : "✗"} ${dir}  ${when}  ${m.provider}${cost}${changes}`);
     console.log(`  ${m.intent}`);
+  }
+  process.exit(0);
+}
+
+if (positionals[0] === "stats" && positionals.length === 1) {
+  const { buildStats } = await import("./ontology/stats.js");
+  const root = path.resolve(values.out ?? DEFAULT_OUT);
+  const s = await buildStats(root);
+  if (s.builds === 0) console.log(`No deliverables in ${root}`);
+  else {
+    const f = (v, u) => (v == null ? "n/a" : `${Math.round(v * 100) / 100}${u}`);
+    console.log(`${s.count} build(s) in ${root}${s.skipped ? ` (${s.skipped} skipped)` : ""}`);
+    console.log(`  success rate  ${s.successRate == null ? "n/a" : (s.successRate * 100).toFixed(1) + "%"}`);
+    console.log(`  latency avg   ${f(s.latencyAvgMs, " ms")}`);
+    console.log(`  latency p95   ${f(s.latencyP95Ms, " ms")}`);
   }
   process.exit(0);
 }
