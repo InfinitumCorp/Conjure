@@ -121,6 +121,7 @@ export class OntologyService {
       if (Object.prototype.hasOwnProperty.call(input, "principal")) throw new OntologyError("invalid_query", "principal cannot be passed in tool input");
       const extra = Object.keys(input).filter((k) => !["target", "params", "dryRun"].includes(k));
       if (extra.length) throw new OntologyError("invalid_params", `unknown tool input ${extra.map((k) => JSON.stringify(k)).join(", ")}`);
+      if (input.dryRun !== undefined && typeof input.dryRun !== "boolean") throw new OntologyError("invalid_query", "dryRun must be true or false");
       return this.runAction(name.slice("ontology.action.".length), { principal, target: input.target, params: input.params, dryRun: input.dryRun === true });
     }
     return this.query.callTool(name, input, principal);

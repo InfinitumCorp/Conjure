@@ -280,6 +280,9 @@ describe("HTTP and agent routes", () => {
     const dry = await h.call("owner", "POST", "/api/ontology/tools/call", { name: "ontology.action.archive_asset", input: { target: "a1", dryRun: true } });
     assert.equal(dry.body.result.outcome, "dry_run");
     assert.equal(service.ontology.getObject("Asset", "a1").status, "published");
+    // a non-boolean dryRun must be rejected, never silently treated as a real commit
+    assert.equal((await h.call("owner", "POST", "/api/ontology/tools/call", { name: "ontology.action.archive_asset", input: { target: "a1", dryRun: "true" } })).status, 400);
+    assert.equal(service.ontology.getObject("Asset", "a1").status, "published");
     for (const input of [{ target: "a1", principal: { id: "owner", role: "owner" } }, { target: "a1", sneaky: 1 }]) {
       assert.equal((await h.call("owner", "POST", "/api/ontology/tools/call", { name: "ontology.action.archive_asset", input })).status, 400);
     }
