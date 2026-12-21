@@ -312,7 +312,7 @@ export class QueryEngine {
       if (!lt || (lt.source !== m.objectType && lt.target !== m.objectType)) fail("invalid_query", `link ${JSON.stringify(gl.link)} does not touch ${m.objectType}`);
       const otherType = lt.source === m.objectType ? lt.target : lt.source;
       const other = this.ontology.getObjectType(otherType);
-      const property = gl.property ?? other.primaryKey;
+      const property = gl.property === undefined ? other.primaryKey : gl.property;
       if (typeof property !== "string" || !own(other.properties, property)) fail("invalid_query", `${otherType} has no property ${JSON.stringify(property)}`);
       this.#requireReadable(principal, otherType, [property], `metric ${metricName}`);
       viaLink = { link: lt.name, direction: lt.source === m.objectType ? "out" : "in", otherType, property };

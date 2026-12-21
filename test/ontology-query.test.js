@@ -184,6 +184,7 @@ test("aggregate computes governed metrics with group-by, link group-by and polic
   assert.throws(() => q.aggregate("ghost"), code("not_found"));
   assert.throws(() => q.aggregate("generation_count", { groupBy: "ghost" }), code("invalid_query"));
   assert.throws(() => q.aggregate("generation_count", { groupByLink: { link: "containsAsset" } }), code("invalid_query"));
+  assert.throws(() => q.aggregate("generation_count", { groupByLink: { link: "usesModel", property: null } }), code("invalid_query"));
   // A generation with no model lands in the null group rather than vanishing.
   o.putObject("Generation", { id: "g6", status: "done", latencyMs: 50, userId: alice.id });
   const g = q.aggregate("generation_count", { groupByLink: { link: "usesModel" } });
