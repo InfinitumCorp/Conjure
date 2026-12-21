@@ -139,6 +139,7 @@ any seeded definitions that are missing from the stored files.
 | `generation_count` | number of generations in any state |
 | `asset_published_count` | number of assets whose status is published |
 | `asset_archived_count` | number of assets whose status is archived |
+| `generation_failed_count` | number of generations whose status is failed |
 
 **Actions**: `regenerate`, `publish_asset` and `archive_asset`. See section 6.
 

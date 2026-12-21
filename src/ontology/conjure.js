@@ -155,6 +155,15 @@ export const CONJURE_METRICS = Object.freeze([
     description: "Number of assets whose status is archived.",
     tags: ["volume"],
   },
+  {
+    name: "generation_failed_count",
+    objectType: "Generation",
+    aggregate: "count",
+    where: { status: "failed" },
+    unit: "generations",
+    description: "Number of generations whose status is failed.",
+    tags: ["volume"],
+  },
 ]);
 
 /** Add Conjure's object types, links and metrics to an ontology (a new one if none is given). */
