@@ -92,9 +92,10 @@ test("RBAC: a member may not publish or archive; a blocked principal may do noth
   assert.throws(() => actions.run("publish_asset", { principal: alice, target: "a1", dryRun: true }), code("forbidden"));
   assert.throws(() => actions.run("archive_asset", { principal: { ...owner, blocked: true }, target: "a1" }), code("forbidden"));
   assert.throws(() => actions.run("archive_asset", { principal: { role: "owner" }, target: "a1" }), code("unauthenticated"));
+  for (const blocked of ["true", 1, null]) assert.throws(() => actions.run("archive_asset", { principal: { ...owner, blocked }, target: "a1" }), code("unauthenticated"));
   assert.equal(o.getObject("Asset", "a1").status, "draft");
   const denied = actions.audit.entries({ outcome: "denied" });
-  assert.equal(denied.length, 4);
+  assert.equal(denied.length, 7);
   assert.equal(denied[0].actor, alice.id);
   assert.equal(denied[0].code, "forbidden");
 });

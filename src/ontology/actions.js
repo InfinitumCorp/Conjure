@@ -61,6 +61,7 @@ export function checkPrincipal(p) {
     fail("unauthenticated", "a principal with a string id and role is required");
   }
   if (p.attributes !== undefined && !isPlain(p.attributes)) fail("unauthenticated", "principal.attributes must be an object");
+  if (p.blocked !== undefined && typeof p.blocked !== "boolean") fail("unauthenticated", "principal.blocked must be true or false");
   return p;
 }
 
