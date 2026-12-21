@@ -296,6 +296,7 @@ denied. A `principal` field in a request body or tool input is refused with `inv
 | GET | `/api/ontology/lineage/impact` | `?node=<id>` or `?type=&field=`, plus `&maxDepth=` |
 | GET | `/api/ontology/lineage/upstream` | `?node=<id>` or `?type=&field=` |
 | POST | `/api/ontology/actions/:name` | `{ target, params?, dryRun? }`. Returns 201 when committed and 200 for a dry run |
+| GET | `/api/ontology/ingest` | Staff only. `{configured, last}`: when the last ingest ran in this process and its counts (`spaces, builds, assets, skipped, pruned`); `last` is null before the first one |
 | POST | `/api/ontology/reingest` | Staff only. Re-scans the build folder, loads new builds and prunes deleted ones. Returns `{spaces, builds, assets, skipped, pruned}` |
 | GET | `/api/ontology/audit` | `?action=&actor=&outcome=&target=&limit=`. Staff also get the `verify` chain check. Members see only their own entries |
 

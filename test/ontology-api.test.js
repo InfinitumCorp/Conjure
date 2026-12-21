@@ -307,6 +307,12 @@ describe("HTTP and agent routes", () => {
     const second = await h.call("owner", "POST", "/api/ontology/reingest");
     assert.equal(second.body.pruned, 1);
     assert.equal((await h.call("owner", "GET", "/api/ontology/reingest")).status, 404);
+    assert.equal((await h.call("alice", "GET", "/api/ontology/ingest")).status, 403);
+    const st = await h.call("owner", "GET", "/api/ontology/ingest");
+    assert.equal(st.status, 200);
+    assert.equal(st.body.configured, true);
+    assert.equal(st.body.last.pruned, 1);
+    assert.match(st.body.last.at, /^\d{4}-\d\d-\d\dT/);
     await fs.rm(root, { recursive: true, force: true });
   });
 });

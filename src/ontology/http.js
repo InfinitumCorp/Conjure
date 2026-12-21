@@ -15,6 +15,7 @@
 //   GET  /api/ontology/lineage/impact ?node= | ?type=&field=  [&maxDepth=]
 //   GET  /api/ontology/lineage/upstream ?node=          [&maxDepth=]
 //   POST /api/ontology/actions/:name  {target, params?, dryRun?}
+//   GET  /api/ontology/ingest                           staff only: counts from the last ingest (loaded, skipped, pruned)
 //   POST /api/ontology/reingest                         staff only: re-scan builds, prune deleted ones
 //   GET  /api/ontology/audit          ?action=&actor=&outcome=&target=  (members see their own entries)
 import { OntologyError } from "./registry.js";
@@ -208,6 +209,11 @@ async function route(req, url, service, principal) {
     if (body.dryRun !== undefined && typeof body.dryRun !== "boolean") throw new OntologyError("invalid_query", "dryRun must be true or false");
     const out = await service.runAction(a, { principal, target: body.target, params: body.params, dryRun: body.dryRun === true });
     return ok(out, out.outcome === "committed" ? 201 : 200);
+  }
+
+  if (head === "ingest" && n === 1 && GET) {
+    if (principal.role !== "owner" && principal.role !== "admin") throw new OntologyError("forbidden", "only staff can see ingest status");
+    return ok(service.ingestStatus());
   }
 
   if (head === "reingest" && n === 1 && POST) {

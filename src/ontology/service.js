@@ -83,7 +83,13 @@ export class OntologyService {
   async ingest({ root, spaces, userIdForSpace } = {}) {
     const out = await ingestBuilds({ ontology: this.ontology, lineage: this.lineage, root, spaces, userIdForSpace });
     await this.#queue(["ontology", "lineage"]);
+    this.lastIngest = { at: new Date().toISOString(), result: out };
     return out;
+  }
+
+  /** The most recent ingest or re-ingest of this process, or null before the first one. */
+  ingestStatus() {
+    return { configured: Boolean(this.ingestSource?.root), last: this.lastIngest ? { at: this.lastIngest.at, ...this.lastIngest.result } : null };
   }
 
   /** Where real builds live, set by the server so staff can re-ingest on demand. */
