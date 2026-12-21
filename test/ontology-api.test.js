@@ -157,6 +157,20 @@ describe("HTTP and agent routes", () => {
     assert.equal((await h.call("alice", "POST", "/api/ontology/paths", { from: { type: "Project", pk: "pr1" }, to: { type: "Model", pk: "m-smart" }, principal: { id: "owner", role: "owner" } })).status, 400);
   });
 
+  test("search/traverse/paths reject out-of-range or malformed paging, order, direction and bounds", async () => {
+    for (const qs of ["limit=0", "limit=abc", "limit=1.5", "offset=-1", "order=sideways", "limit=99999999"]) {
+      assert.equal((await h.call("owner", "GET", `/api/ontology/objects/Generation?${qs}`)).status, 400, qs);
+    }
+    assert.equal((await h.call("owner", "GET", "/api/ontology/objects/Generation?limit=1&offset=1")).status, 200);
+    assert.equal((await h.call("owner", "GET", "/api/ontology/objects/Generation/g1/neighbours?direction=sideways")).status, 400);
+    assert.equal((await h.call("owner", "GET", "/api/ontology/objects/Project/pr1/traverse?maxDepth=0")).status, 400);
+    assert.equal((await h.call("owner", "GET", "/api/ontology/objects/Project/pr1/traverse?limit=0")).status, 400);
+    const ends = { from: { type: "Project", pk: "pr1" }, to: { type: "Model", pk: "m-smart" } };
+    for (const bad of [{ maxPaths: 0 }, { maxPaths: 101 }, { maxDepth: 0 }, { maxDepth: 99 }, { direction: "up" }]) {
+      assert.equal((await h.call("owner", "POST", "/api/ontology/paths", { ...ends, ...bad })).status, 400, JSON.stringify(bad));
+    }
+  });
+
   test("metrics aggregate over governed definitions, grouped by property or linked object", async () => {
     const rate = await h.call("owner", "GET", "/api/ontology/metrics/generation_success_rate");
     assert.equal(rate.status, 200);
@@ -180,6 +194,16 @@ describe("HTTP and agent routes", () => {
     assert.ok(up.body.upstream.some((n) => n.id === "source:workspace/conjure.json"));
     assert.equal((await h.call("owner", "GET", "/api/ontology/lineage/impact")).status, 400);
     assert.equal((await h.call("owner", "GET", "/api/ontology/lineage/impact?node=ghost")).status, 404);
+    assert.equal((await h.call("owner", "GET", "/api/ontology/lineage/upstream?node=ghost")).status, 404);
+    // maxDepth bounds the walk; malformed values are rejected rather than ignored
+    const o = encodeURIComponent("object:Generation");
+    const full = await h.call("owner", "GET", `/api/ontology/lineage/upstream?node=${o}`);
+    const one = await h.call("owner", "GET", `/api/ontology/lineage/upstream?node=${o}&maxDepth=1`);
+    assert.equal(one.status, 200);
+    assert.ok(one.body.upstream.length >= 1 && one.body.upstream.every((x) => x.depth === 1));
+    assert.ok(one.body.upstream.length <= full.body.upstream.length);
+    assert.equal((await h.call("owner", "GET", `/api/ontology/lineage/upstream?node=${o}&maxDepth=abc`)).status, 400);
+    assert.equal((await h.call("owner", "GET", `/api/ontology/lineage/impact?node=${o}&maxDepth=-1`)).status, 400);
   });
 
   test("actions: dry run changes nothing, commit persists, denials and failed checks are audited", async () => {
@@ -187,6 +211,10 @@ describe("HTTP and agent routes", () => {
     assert.equal(dry.status, 200);
     assert.equal(dry.body.outcome, "dry_run");
     assert.equal(dry.body.plan[0].changes.status, "published");
+    assert.equal(service.ontology.getObject("Asset", "a1").status, "draft");
+    // a non-boolean dryRun must be rejected, never silently treated as a real commit
+    const strDry = await h.call("owner", "POST", "/api/ontology/actions/publish_asset", { target: "a1", params: { note: "ship" }, dryRun: "true" });
+    assert.equal(strDry.status, 400);
     assert.equal(service.ontology.getObject("Asset", "a1").status, "draft");
 
     const denied = await h.call("alice", "POST", "/api/ontology/actions/publish_asset", { target: "a1" });
@@ -225,6 +253,20 @@ describe("HTTP and agent routes", () => {
     assert.ok(mem.body.entries.every((e) => e.actor === "u_alice"));
   });
 
+  test("metrics: groupByLink with extra dotted segments is rejected, not silently truncated", async () => {
+    const bad = await h.call("owner", "GET", "/api/ontology/metrics/generation_success_rate?groupByLink=usesModel.tier.extra");
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.code, "invalid_query");
+  });
+
+  test("audit: limit=0 is rejected instead of returning the whole log; limit=1 returns the latest entry", async () => {
+    const zero = await h.call("owner", "GET", "/api/ontology/audit?limit=0");
+    assert.equal(zero.status, 400);
+    assert.equal(zero.body.code, "invalid_query");
+    const one = await h.call("owner", "GET", "/api/ontology/audit?limit=1");
+    assert.equal(one.body.entries.length, 1);
+  });
+
   test("agent tools: descriptors per role, calls run as the signed-in caller", async () => {
     const own = await h.call("owner", "GET", "/api/ontology/tools");
     const names = own.body.tools.map((t) => t.name);
@@ -237,6 +279,9 @@ describe("HTTP and agent routes", () => {
     assert.deepEqual(s.body.result.objects.map((p) => p.id), ["p1"]);
     const dry = await h.call("owner", "POST", "/api/ontology/tools/call", { name: "ontology.action.archive_asset", input: { target: "a1", dryRun: true } });
     assert.equal(dry.body.result.outcome, "dry_run");
+    assert.equal(service.ontology.getObject("Asset", "a1").status, "published");
+    // a non-boolean dryRun must be rejected, never silently treated as a real commit
+    assert.equal((await h.call("owner", "POST", "/api/ontology/tools/call", { name: "ontology.action.archive_asset", input: { target: "a1", dryRun: "true" } })).status, 400);
     assert.equal(service.ontology.getObject("Asset", "a1").status, "published");
     for (const input of [{ target: "a1", principal: { id: "owner", role: "owner" } }, { target: "a1", sneaky: 1 }]) {
       assert.equal((await h.call("owner", "POST", "/api/ontology/tools/call", { name: "ontology.action.archive_asset", input })).status, 400);

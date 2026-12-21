@@ -61,6 +61,7 @@ export function checkPrincipal(p) {
     fail("unauthenticated", "a principal with a string id and role is required");
   }
   if (p.attributes !== undefined && !isPlain(p.attributes)) fail("unauthenticated", "principal.attributes must be an object");
+  if (p.blocked !== undefined && typeof p.blocked !== "boolean") fail("unauthenticated", "principal.blocked must be true or false");
   return p;
 }
 
@@ -121,7 +122,7 @@ export class PolicySet {
 
   addRowRule(rule) {
     if (!isPlain(rule) || typeof rule.objectType !== "string") fail("invalid_policy", "row rule needs an objectType");
-    const effect = rule.effect ?? "allow";
+    const effect = rule.effect === undefined ? "allow" : rule.effect;
     if (effect !== "allow" && effect !== "deny") fail("invalid_policy", `row rule effect must be allow or deny`);
     if (rule.where !== undefined && !isPlain(rule.where)) fail("invalid_policy", "row rule where must be an object");
     const rec = { name: String(rule.name ?? `${effect}:${rule.objectType}`), objectType: rule.objectType, effect, roles: checkRoles(rule.roles, `row rule ${rule.name ?? rule.objectType}`), where: clone(rule.where) };
@@ -448,6 +449,7 @@ export class ActionRegistry {
     try {
       checkPrincipal(principal);
       action = this.#action(name);
+      if (typeof dryRun !== "boolean") fail("invalid_params", "dryRun must be true or false");
       if (principal.blocked === true) fail("forbidden", `${principal.id} is blocked`);
       if (!roleOk(action.roles, principal.role)) fail("forbidden", `role ${principal.role} may not run ${action.name}`);
       if (base.target === null) fail("invalid_params", `${action.name}: target is required`);

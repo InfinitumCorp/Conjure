@@ -173,7 +173,10 @@ export class Lineage {
   walk(id, { direction = "down", maxDepth = Infinity, kinds } = {}) {
     this.#node(id);
     if (direction !== "down" && direction !== "up") fail("invalid_value", `direction must be "down" or "up"`);
-    const depthCap = Number.isSafeInteger(maxDepth) && maxDepth >= 0 ? maxDepth : Infinity;
+    if (maxDepth !== Infinity && maxDepth !== undefined && !(Number.isSafeInteger(maxDepth) && maxDepth >= 0)) {
+      fail("invalid_value", "maxDepth must be a non-negative integer");
+    }
+    const depthCap = maxDepth ?? Infinity;
     const keep = kinds === undefined ? null : new Set(Array.isArray(kinds) ? kinds : [kinds]);
     if (keep) for (const k of keep) if (!NODE_KINDS.includes(k)) fail("invalid_value", `unknown node kind ${JSON.stringify(k)}`);
     const adj = direction === "down" ? this.out : this.in;

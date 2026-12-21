@@ -124,7 +124,7 @@ export class QueryEngine {
 
   #linkOpts(opts) {
     const links = nameList(opts.links, "links", (n) => Boolean(this.ontology.getLinkType(n)));
-    const direction = opts.direction ?? "both";
+    const direction = opts.direction === undefined ? "both" : opts.direction;
     if (!DIRECTIONS.has(direction)) fail("invalid_query", `direction must be out, in or both`);
     return { links, direction };
   }
@@ -142,7 +142,7 @@ export class QueryEngine {
     const principal = this.#principal(opts.principal);
     const limit = intOpt(opts.limit, { name: "limit", def: 100, min: 1, max: MAX_LIMIT });
     const offset = intOpt(opts.offset, { name: "offset", def: 0, min: 0, max: Number.MAX_SAFE_INTEGER });
-    const order = opts.order ?? "asc";
+    const order = opts.order === undefined ? "asc" : opts.order;
     if (order !== "asc" && order !== "desc") fail("invalid_query", "order must be asc or desc");
     if (opts.sort !== undefined && (typeof opts.sort !== "string" || !own(t.properties, opts.sort))) fail("invalid_query", `${type} has no property ${JSON.stringify(opts.sort)} to sort by`);
     if (opts.text !== undefined && (typeof opts.text !== "string" || opts.text.length > 256)) fail("invalid_query", "text must be a string of at most 256 characters");
@@ -312,7 +312,7 @@ export class QueryEngine {
       if (!lt || (lt.source !== m.objectType && lt.target !== m.objectType)) fail("invalid_query", `link ${JSON.stringify(gl.link)} does not touch ${m.objectType}`);
       const otherType = lt.source === m.objectType ? lt.target : lt.source;
       const other = this.ontology.getObjectType(otherType);
-      const property = gl.property ?? other.primaryKey;
+      const property = gl.property === undefined ? other.primaryKey : gl.property;
       if (typeof property !== "string" || !own(other.properties, property)) fail("invalid_query", `${otherType} has no property ${JSON.stringify(property)}`);
       this.#requireReadable(principal, otherType, [property], `metric ${metricName}`);
       viaLink = { link: lt.name, direction: lt.source === m.objectType ? "out" : "in", otherType, property };

@@ -172,7 +172,9 @@ async function route(req, url, service, principal) {
     const gl = strParam(q, "groupByLink");
     let groupByLink;
     if (gl) {
-      const [link, property] = gl.split(".");
+      const segs = gl.split(".");
+      if (segs.length > 2) throw new OntologyError("invalid_query", "groupByLink must be link or link.property");
+      const [link, property] = segs;
       groupByLink = property ? { link, property } : { link };
     }
     const groupBy = listParam(q, "groupBy");
@@ -202,6 +204,7 @@ async function route(req, url, service, principal) {
   if (head === "actions" && n === 2 && POST) {
     const body = await readBody(req);
     if (Object.prototype.hasOwnProperty.call(body, "principal")) throw new OntologyError("invalid_query", "principal cannot be passed in the body");
+    if (body.dryRun !== undefined && typeof body.dryRun !== "boolean") throw new OntologyError("invalid_query", "dryRun must be true or false");
     const out = await service.runAction(a, { principal, target: body.target, params: body.params, dryRun: body.dryRun === true });
     return ok(out, out.outcome === "committed" ? 201 : 200);
   }
@@ -210,7 +213,9 @@ async function route(req, url, service, principal) {
     const staff = principal.role === "owner" || principal.role === "admin";
     const filter = { action: strParam(q, "action"), actor: staff ? strParam(q, "actor") : principal.id, outcome: strParam(q, "outcome"), target: strParam(q, "target") };
     const entries = service.actions.audit.entries(filter);
-    const limit = Math.min(intParam(q, "limit") ?? 200, 1000);
+    const asked = intParam(q, "limit");
+    if (asked !== undefined && asked < 1) throw new OntologyError("invalid_query", "limit must be at least 1");
+    const limit = Math.min(asked ?? 200, 1000);
     return ok({
       verify: staff ? { ...service.actions.audit.verify(), ...(service.auditError ? { ok: false, stored: service.auditError } : {}) } : undefined,
       total: entries.length,

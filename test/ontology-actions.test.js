@@ -92,9 +92,10 @@ test("RBAC: a member may not publish or archive; a blocked principal may do noth
   assert.throws(() => actions.run("publish_asset", { principal: alice, target: "a1", dryRun: true }), code("forbidden"));
   assert.throws(() => actions.run("archive_asset", { principal: { ...owner, blocked: true }, target: "a1" }), code("forbidden"));
   assert.throws(() => actions.run("archive_asset", { principal: { role: "owner" }, target: "a1" }), code("unauthenticated"));
+  for (const blocked of ["true", 1, null]) assert.throws(() => actions.run("archive_asset", { principal: { ...owner, blocked }, target: "a1" }), code("unauthenticated"));
   assert.equal(o.getObject("Asset", "a1").status, "draft");
   const denied = actions.audit.entries({ outcome: "denied" });
-  assert.equal(denied.length, 4);
+  assert.equal(denied.length, 7);
   assert.equal(denied[0].actor, alice.id);
   assert.equal(denied[0].code, "forbidden");
 });
@@ -131,6 +132,7 @@ test("policy rules fail closed when a principal reference does not resolve", () 
   assert.equal(d.canSeeRow(alice, "Asset", { status: "published" }), true);
   assert.equal(d.canSeeRow(owner, "Asset", { status: "draft" }), true);
   assert.throws(() => new PolicySet({ rows: [{ objectType: "Asset", effect: "maybe" }] }), code("invalid_policy"));
+  assert.throws(() => new PolicySet({ rows: [{ objectType: "Asset", effect: null }] }), code("invalid_policy"));
   assert.deepEqual(PolicySet.fromJSON(JSON.parse(JSON.stringify(d.toJSON()))).toJSON(), d.toJSON());
 });
 
@@ -280,4 +282,12 @@ test("tampering with a saved audit log is detected on load", async () => {
 
 test("canonicalJSON sorts keys so equal entries hash the same", () => {
   assert.equal(canonicalJSON({ b: 1, a: [{ d: 2, c: null }], e: undefined }), '{"a":[{"c":null,"d":2}],"b":1}');
+});
+
+test("run() rejects a non-boolean dryRun without committing", () => {
+  const { o, actions } = world();
+  for (const dryRun of ["true", 1, null, {}]) {
+    assert.throws(() => actions.run("archive_asset", { principal: owner, target: "a1", dryRun }), code("invalid_params"));
+  }
+  assert.equal(o.getObject("Asset", "a1").status, "draft");
 });
