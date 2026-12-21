@@ -225,6 +225,14 @@ describe("HTTP and agent routes", () => {
     assert.ok(mem.body.entries.every((e) => e.actor === "u_alice"));
   });
 
+  test("audit: limit=0 is rejected instead of returning the whole log; limit=1 returns the latest entry", async () => {
+    const zero = await h.call("owner", "GET", "/api/ontology/audit?limit=0");
+    assert.equal(zero.status, 400);
+    assert.equal(zero.body.code, "invalid_query");
+    const one = await h.call("owner", "GET", "/api/ontology/audit?limit=1");
+    assert.equal(one.body.entries.length, 1);
+  });
+
   test("agent tools: descriptors per role, calls run as the signed-in caller", async () => {
     const own = await h.call("owner", "GET", "/api/ontology/tools");
     const names = own.body.tools.map((t) => t.name);

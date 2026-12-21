@@ -210,7 +210,9 @@ async function route(req, url, service, principal) {
     const staff = principal.role === "owner" || principal.role === "admin";
     const filter = { action: strParam(q, "action"), actor: staff ? strParam(q, "actor") : principal.id, outcome: strParam(q, "outcome"), target: strParam(q, "target") };
     const entries = service.actions.audit.entries(filter);
-    const limit = Math.min(intParam(q, "limit") ?? 200, 1000);
+    const asked = intParam(q, "limit");
+    if (asked !== undefined && asked < 1) throw new OntologyError("invalid_query", "limit must be at least 1");
+    const limit = Math.min(asked ?? 200, 1000);
     return ok({
       verify: staff ? { ...service.actions.audit.verify(), ...(service.auditError ? { ok: false, stored: service.auditError } : {}) } : undefined,
       total: entries.length,
