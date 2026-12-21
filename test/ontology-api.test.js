@@ -157,6 +157,20 @@ describe("HTTP and agent routes", () => {
     assert.equal((await h.call("alice", "POST", "/api/ontology/paths", { from: { type: "Project", pk: "pr1" }, to: { type: "Model", pk: "m-smart" }, principal: { id: "owner", role: "owner" } })).status, 400);
   });
 
+  test("search/traverse/paths reject out-of-range or malformed paging, order, direction and bounds", async () => {
+    for (const qs of ["limit=0", "limit=abc", "limit=1.5", "offset=-1", "order=sideways", "limit=99999999"]) {
+      assert.equal((await h.call("owner", "GET", `/api/ontology/objects/Generation?${qs}`)).status, 400, qs);
+    }
+    assert.equal((await h.call("owner", "GET", "/api/ontology/objects/Generation?limit=1&offset=1")).status, 200);
+    assert.equal((await h.call("owner", "GET", "/api/ontology/objects/Generation/g1/neighbours?direction=sideways")).status, 400);
+    assert.equal((await h.call("owner", "GET", "/api/ontology/objects/Project/pr1/traverse?maxDepth=0")).status, 400);
+    assert.equal((await h.call("owner", "GET", "/api/ontology/objects/Project/pr1/traverse?limit=0")).status, 400);
+    const ends = { from: { type: "Project", pk: "pr1" }, to: { type: "Model", pk: "m-smart" } };
+    for (const bad of [{ maxPaths: 0 }, { maxPaths: 101 }, { maxDepth: 0 }, { maxDepth: 99 }, { direction: "up" }]) {
+      assert.equal((await h.call("owner", "POST", "/api/ontology/paths", { ...ends, ...bad })).status, 400, JSON.stringify(bad));
+    }
+  });
+
   test("metrics aggregate over governed definitions, grouped by property or linked object", async () => {
     const rate = await h.call("owner", "GET", "/api/ontology/metrics/generation_success_rate");
     assert.equal(rate.status, 200);
