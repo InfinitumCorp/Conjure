@@ -167,3 +167,12 @@ test("lineage persistence round-trips through a file and refuses a cyclic snapsh
   dup.nodes.push(dup.nodes[0]);
   assert.throws(() => Lineage.fromJSON(dup), code("duplicate"));
 });
+
+test("lineage walk rejects an invalid maxDepth instead of walking without a limit", () => {
+  const g = new Lineage({ now: fixedClock() });
+  g.addNode("source:a");
+  for (const bad of [-1, 1.5, "2", NaN, null]) {
+    assert.throws(() => g.downstream("source:a", { maxDepth: bad }), /maxDepth/, String(bad));
+  }
+  assert.deepEqual(g.downstream("source:a", { maxDepth: undefined }), []);
+});
