@@ -140,6 +140,7 @@ any seeded definitions that are missing from the stored files.
 | `asset_published_count` | number of assets whose status is published |
 | `asset_archived_count` | number of assets whose status is archived |
 | `generation_failed_count` | number of generations whose status is failed |
+| `generation_latency_max_ms` | slowest wall time of generations that ended done |
 
 **Actions**: `regenerate`, `publish_asset` and `archive_asset`. See section 6.
 
