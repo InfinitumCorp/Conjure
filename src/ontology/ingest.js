@@ -97,12 +97,27 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
  * @param {{ ontology: any, lineage?: any, root: string, spaces?: string[], userIdForSpace?: (space: string) => string }} opts
  */
 export async function ingestBuilds({ ontology, lineage, root, spaces, userIdForSpace = (s) => s }) {
-  const found = { spaces: 0, builds: 0, assets: 0, skipped: 0 };
+  const found = { spaces: 0, builds: 0, assets: 0, skipped: 0, pruned: 0 };
   let latest = null;
-  const list = spaces ?? (await fs.readdir(root, { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory()).map((e) => e.name);
+  // A folder that is simply gone counts as empty (its builds were deleted); any other read error
+  // (permissions, I/O) is "unknown", and nothing is pruned for it.
+  const readDirs = async (dir) => {
+    try {
+      return (await fs.readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory());
+    } catch (err) {
+      return err?.code === "ENOENT" ? [] : null;
+    }
+  };
+  let list = spaces;
+  if (!list) {
+    const top = await readDirs(root);
+    list = top === null ? [] : [...new Set([...top.map((e) => e.name), ...spacesInOntology(ontology)])];
+  }
   for (const space of list) {
     const base = path.join(root, space);
-    const dirs = (await fs.readdir(base, { withFileTypes: true }).catch(() => [])).filter((e) => e.isDirectory()).slice(0, MAX_BUILDS_PER_SPACE);
+    const all = await readDirs(base);
+    const dirs = (all ?? []).slice(0, MAX_BUILDS_PER_SPACE);
+    const seen = new Set();
     let any = false;
     for (const d of dirs) {
       let manifest;
@@ -119,6 +134,7 @@ export async function ingestBuilds({ ontology, lineage, root, spaces, userIdForS
           if (st?.isFile()) sizes.set(f, st.size);
         }
         const out = ingestBuild(ontology, { space, dir: d.name, manifest, userId: userIdForSpace(space), bytesOf: (f) => sizes.get(f) });
+        seen.add(d.name);
         found.builds++;
         found.assets += out.assets.length;
         any = true;
@@ -129,6 +145,8 @@ export async function ingestBuilds({ ontology, lineage, root, spaces, userIdForS
       }
     }
     if (any) found.spaces++;
+    // A build is gone when its folder (or record) no longer exists; only prune on a trustworthy listing.
+    if (all !== null && all.length <= MAX_BUILDS_PER_SPACE) found.pruned += pruneSpace(ontology, space, seen);
   }
   if (lineage && latest) {
     for (const id of ["transformation:engine.run", "transformation:workspace.files", "source:workspace/conjure.json"]) {
@@ -136,4 +154,32 @@ export async function ingestBuilds({ ontology, lineage, root, spaces, userIdForS
     }
   }
   return found;
+}
+
+const spacesInOntology = (ontology) => {
+  const out = new Set();
+  for (const g of ontology.listObjects("Generation")) {
+    const m = /^g:([^/]+)\//.exec(g.id);
+    if (m) out.add(m[1]);
+  }
+  return out;
+};
+
+/**
+ * Remove the Generation, Prompt and Assets of builds in `space` that are no longer on disk (their
+ * folder is not in `seen`). Models and the Project stay: they are shared. Returns how many builds went.
+ */
+export function pruneSpace(ontology, space, seen) {
+  const prefix = `g:${space}/`;
+  let n = 0;
+  for (const g of ontology.listObjects("Generation")) {
+    if (!g.id.startsWith(prefix)) continue;
+    const dir = g.id.slice(prefix.length).split("/")[0];
+    if (seen.has(dir)) continue;
+    for (const a of ontology.linked("producesAsset", "Generation", g.id)) ontology.deleteObject("Asset", a.object.id);
+    ontology.deleteObject("Prompt", `p:${space}/${dir}`);
+    ontology.deleteObject("Generation", g.id);
+    n++;
+  }
+  return n;
 }

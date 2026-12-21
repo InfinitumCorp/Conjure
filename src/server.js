@@ -59,6 +59,7 @@ const userIdForSpace = (space) => {
   const u = access.data.users.find((x) => access.spaceFor(x) === space);
   return u ? u.id : space;
 };
+ontology?.setIngestSource({ root: OUT, userIdForSpace });
 const ingestOntology = (spaces) =>
   ontology?.ingest({ root: OUT, spaces, userIdForSpace }).catch((err) => console.error(`ontology ingest failed: ${err.message}`));
 if (ontology) await ingestOntology();

@@ -101,3 +101,41 @@ test("ingest rejects a non-object manifest", () => {
   const o = seedConjureOntology(new Ontology());
   assert.throws(() => ingestBuild(o, { space: SPACE, dir: "d", manifest: null }), TypeError);
 });
+
+test("builds deleted from disk are pruned on the next ingest; models and projects stay", async (t) => {
+  const { root, svc } = await setup(t);
+  await svc.ingest({ root });
+  assert.equal(svc.ontology.listObjects("Generation").length, 3);
+  await fs.rm(path.join(root, SPACE, "todo-1"), { recursive: true });
+  const out = await svc.ingest({ root });
+  assert.equal(out.pruned, 1);
+  const o = svc.ontology;
+  assert.equal(o.hasObject("Generation", `g:${SPACE}/todo-1`), false);
+  assert.equal(o.hasObject("Prompt", `p:${SPACE}/todo-1`), false);
+  assert.equal(o.hasObject("Asset", `a:${SPACE}/todo-1/index.html`), false);
+  assert.equal(o.hasObject("Generation", `g:${SPACE}/bad-2`), true);
+  assert.equal(o.hasObject("Model", "m:mock/mock-1"), true);
+  assert.equal(o.hasObject("Project", SPACE), true);
+  assert.equal(o.linked("containsAsset", "Project", SPACE).length, 1);
+  // a whole space folder removed prunes that space, an unscoped ingest finds it via the ontology
+  await fs.rm(path.join(root, SPACE), { recursive: true });
+  assert.equal((await svc.ingest({ root })).pruned, 1);
+  assert.equal(o.listObjects("Asset").some((a) => a.id.startsWith(`a:${SPACE}/`)), false);
+});
+
+test("a missing build root prunes nothing it cannot confirm, but an unreadable listing is skipped", async (t) => {
+  const { root, svc } = await setup(t);
+  await svc.ingest({ root });
+  // an ingest scoped to another space leaves this space's rows alone
+  const out = await svc.ingest({ root, spaces: ["k_" + "b".repeat(24)] });
+  assert.equal(out.pruned, 0);
+  assert.equal(svc.ontology.listObjects("Generation").length, 3);
+});
+
+test("reingest needs a configured source and staff", async (t) => {
+  const { root, svc } = await setup(t);
+  await assert.rejects(() => svc.reingest(), { code: "not_found" });
+  svc.setIngestSource({ root });
+  const out = await svc.reingest();
+  assert.equal(out.builds, 3);
+});

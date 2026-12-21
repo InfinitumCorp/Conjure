@@ -154,7 +154,7 @@ MIME from the extension), and links them with `fromPrompt`, `usesModel`, `produc
   an asset keeps the status an action gave it (`published`, `archived`).
 * Builds are only read. An unreadable record is skipped, and file names with `..` are never read from disk.
 * It records a run on the `engine.run`, `workspace.files` and `conjure.json` lineage nodes.
-* Builds deleted from disk stay in the ontology until an operator removes them.
+* Builds deleted from disk are pruned on the next ingest: their Generation, Prompt and Assets go (links with them); Models and Projects stay. A folder that can't be read (not just missing) prunes nothing. Staff can trigger a re-scan with `POST /api/ontology/reingest`.
 
 ## 5. Lineage and provenance
 
@@ -296,6 +296,7 @@ denied. A `principal` field in a request body or tool input is refused with `inv
 | GET | `/api/ontology/lineage/impact` | `?node=<id>` or `?type=&field=`, plus `&maxDepth=` |
 | GET | `/api/ontology/lineage/upstream` | `?node=<id>` or `?type=&field=` |
 | POST | `/api/ontology/actions/:name` | `{ target, params?, dryRun? }`. Returns 201 when committed and 200 for a dry run |
+| POST | `/api/ontology/reingest` | Staff only. Re-scans the build folder, loads new builds and prunes deleted ones. Returns `{spaces, builds, assets, skipped, pruned}` |
 | GET | `/api/ontology/audit` | `?action=&actor=&outcome=&target=&limit=`. Staff also get the `verify` chain check. Members see only their own entries |
 
 Errors are JSON `{ error, code }`:

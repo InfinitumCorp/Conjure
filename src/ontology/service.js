@@ -86,6 +86,18 @@ export class OntologyService {
     return out;
   }
 
+  /** Where real builds live, set by the server so staff can re-ingest on demand. */
+  setIngestSource(source) {
+    this.ingestSource = source;
+    return this;
+  }
+
+  /** Re-scan the configured build folder (and prune builds deleted from disk). */
+  async reingest() {
+    if (!this.ingestSource?.root) throw new OntologyError("not_found", "no build folder is configured for ingest");
+    return this.ingest(this.ingestSource);
+  }
+
   /** Wait for every pending save (tests, shutdown). */
   flush() {
     return this.#writes;

@@ -290,6 +290,25 @@ describe("HTTP and agent routes", () => {
     assert.equal((await h.call("alice", "POST", "/api/ontology/tools/call", { name: "ontology.action.archive_asset", input: { target: "a1" } })).status, 403);
     assert.equal((await h.call("owner", "POST", "/api/ontology/tools/call", { name: "ontology.nope", input: {} })).status, 404);
   });
+
+  test("reingest: staff only, 404 without a build folder, prunes deleted builds", async () => {
+    assert.equal((await h.call("alice", "POST", "/api/ontology/reingest")).status, 403);
+    const none = await h.call("owner", "POST", "/api/ontology/reingest");
+    assert.equal(none.status, 404);
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "conjure-onto-reingest-"));
+    const space = "k_" + "c".repeat(24);
+    await fs.mkdir(path.join(root, space, "one"), { recursive: true });
+    await fs.writeFile(path.join(root, space, "one", "conjure.json"), JSON.stringify({ intent: "x", provider: "p", model: "m", files: [], verification: { ok: true } }));
+    service.setIngestSource({ root });
+    const first = await h.call("owner", "POST", "/api/ontology/reingest");
+    assert.equal(first.status, 200);
+    assert.equal(first.body.builds, 1);
+    await fs.rm(path.join(root, space, "one"), { recursive: true });
+    const second = await h.call("owner", "POST", "/api/ontology/reingest");
+    assert.equal(second.body.pruned, 1);
+    assert.equal((await h.call("owner", "GET", "/api/ontology/reingest")).status, 404);
+    await fs.rm(root, { recursive: true, force: true });
+  });
 });
 
 test("a tampered stored audit log is kept as found and turns actions off; reads keep working", async () => {
