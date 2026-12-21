@@ -54,6 +54,14 @@ try {
 } catch (err) {
   console.error(`ontology unavailable: ${err.message}`);
 }
+// Which account owns a build space: the user whose space hash matches, else the space itself.
+const userIdForSpace = (space) => {
+  const u = access.data.users.find((x) => access.spaceFor(x) === space);
+  return u ? u.id : space;
+};
+const ingestOntology = (spaces) =>
+  ontology?.ingest({ root: OUT, spaces, userIdForSpace }).catch((err) => console.error(`ontology ingest failed: ${err.message}`));
+if (ontology) await ingestOntology();
 let geoWarned = false;
 function geoAnnotation(req, body, text) {
   if (!geoEnabled(process.env, settings.geoRouting)) return null;
@@ -426,6 +434,7 @@ async function runJob(req, res, who, job, label, geo, dir) {
     if (e.type === "error") return; // reported below with a friendly message
     if (e.type === "done") {
       access.countBuild(who);
+      ingestOntology([space]);
       send({ type: "done", manifest: e.manifest, refinement: e.refinement, dir: path.basename(e.workspace) });
     }
     else if (e.workspace) send({ ...e, workspace: path.basename(e.workspace) });

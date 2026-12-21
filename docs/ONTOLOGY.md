@@ -140,6 +140,22 @@ any seeded definitions that are missing from the stored files.
 
 **Actions**: `regenerate`, `publish_asset` and `archive_asset`. See section 6.
 
+## 4a. Live data: loading real builds
+
+`src/ontology/ingest.js` fills the ontology from the builds Conjure already makes. For every
+`OUT/<space>/<deliverable>/conjure.json` it writes one `Project` (the account's space), one
+`Prompt` (the intent), one `Generation` (done when verification passed, else failed; latency is the
+build's `durationMs`), one `Model` (`m:<provider>/<model>`) and one `Asset` per file (size from disk,
+MIME from the extension), and links them with `fromPrompt`, `usesModel`, `producesAsset` and
+`containsAsset`. Ids are `p:<space>/<dir>`, `g:<space>/<dir>`, `a:<space>/<dir>/<file>`.
+
+* The server ingests every build at start-up and the finished build's account after each run.
+* It is safe to repeat. Rows are replaced by id, a refined build moves to its new model or prompt, and
+  an asset keeps the status an action gave it (`published`, `archived`).
+* Builds are only read. An unreadable record is skipped, and file names with `..` are never read from disk.
+* It records a run on the `engine.run`, `workspace.files` and `conjure.json` lineage nodes.
+* Builds deleted from disk stay in the ontology until an operator removes them.
+
 ## 5. Lineage and provenance
 
 `Lineage` is a directed acyclic graph. Node ids look like `<kind>:<name>`, where the kind is one of

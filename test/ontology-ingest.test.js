@@ -1,0 +1,103 @@
+// Loading real builds (OUT/<space>/<dir>/conjure.json) into the ontology. The builds are small
+// fixtures written to a temp folder; the ingest and the ontology are the real code.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { OntologyService, ingestBuild, Ontology, seedConjureOntology } from "../src/ontology/index.js";
+
+const SPACE = "k_" + "a".repeat(24);
+
+async function writeBuild(root, space, dir, manifest, files = {}) {
+  const d = path.join(root, space, dir);
+  await fs.mkdir(d, { recursive: true });
+  for (const [f, text] of Object.entries(files)) await fs.writeFile(path.join(d, f), text);
+  await fs.writeFile(path.join(d, "conjure.json"), JSON.stringify(manifest));
+}
+
+const manifest = (over = {}) => ({
+  intent: "A todo app", provider: "mock", model: "mock-1", files: ["index.html", "app.js"],
+  verification: { ok: true }, durationMs: 1500, createdAt: "2026-12-20T10:00:02.000Z", history: [], ...over,
+});
+
+async function setup(t) {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "conjure-ingest-"));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const root = path.join(tmp, "out");
+  await writeBuild(root, SPACE, "todo-1", manifest(), { "index.html": "<p>hi</p>", "app.js": "1" });
+  await writeBuild(root, SPACE, "bad-2", manifest({ intent: "Broken", verification: { ok: false }, files: ["x.txt"], durationMs: 400 }), { "x.txt": "x" });
+  await fs.mkdir(path.join(root, SPACE, "not-a-build"), { recursive: true });
+  await fs.writeFile(path.join(root, SPACE, "corrupt"), "");
+  await writeBuild(root, "k_" + "b".repeat(24), "junk", { intent: 5, files: "no" });
+  const svc = await new OntologyService({ dir: path.join(tmp, "ont") }).load();
+  return { tmp, root, svc };
+}
+
+test("ingest turns builds into linked Prompt, Generation, Model, Asset and Project rows", async (t) => {
+  const { root, svc } = await setup(t);
+  const out = await svc.ingest({ root, userIdForSpace: (s) => (s === SPACE ? "u_alice" : s) });
+  assert.equal(out.builds, 3);
+  assert.equal(out.assets, 3);
+  const o = svc.ontology;
+  const g = o.getObject("Generation", `g:${SPACE}/todo-1`);
+  assert.deepEqual([g.status, g.verified, g.latencyMs, g.userId], ["done", true, 1500, "u_alice"]);
+  assert.equal(g.startedAt, "2026-12-20T10:00:00.500Z");
+  assert.equal(o.getObject("Generation", `g:${SPACE}/bad-2`).status, "failed");
+  assert.equal(o.linked("fromPrompt", "Generation", g.id)[0].object.text, "A todo app");
+  assert.equal(o.linked("usesModel", "Generation", g.id)[0].object.id, "m:mock/mock-1");
+  assert.equal(o.linked("producesAsset", "Generation", g.id).length, 2);
+  assert.equal(o.getObject("Asset", `a:${SPACE}/todo-1/index.html`).bytes, 9);
+  assert.equal(o.getObject("Asset", `a:${SPACE}/todo-1/index.html`).mime, "text/html");
+  assert.equal(o.getObject("Project", SPACE).ownerId, "u_alice");
+  assert.equal(o.linked("containsAsset", "Project", SPACE).length, 3);
+  // the governed metrics now read real data
+  // 1 of 3 builds verified (the junk record has no verification, so it counts as failed)
+  assert.equal(o.evaluateMetric("generation_success_rate").value, 1 / 3);
+  assert.equal(o.evaluateMetric("generation_count").value, 3);
+  assert.equal(o.evaluateMetric("generation_latency_avg_ms").value, 1500);
+  // lineage records the run
+  assert.equal(svc.lineage.getNode("transformation:engine.run").lastRunAt !== undefined, true);
+});
+
+test("ingest is repeatable and keeps an asset's published or archived status", async (t) => {
+  const { root, svc } = await setup(t);
+  await svc.ingest({ root });
+  const id = `a:${SPACE}/todo-1/app.js`;
+  const r = await svc.runAction("publish_asset", { principal: { id: "owner", role: "owner" }, target: id, params: {} });
+  assert.equal(r.outcome, "committed");
+  const revBefore = svc.ontology.listObjects("Asset").length;
+  await svc.ingest({ root });
+  assert.equal(svc.ontology.listObjects("Asset").length, revBefore);
+  assert.equal(svc.ontology.getObject("Asset", id).status, "published");
+  assert.equal(svc.ontology.listObjects("Generation").length, 3);
+});
+
+test("a refined build that moves to another model is relinked, not refused", () => {
+  const o = seedConjureOntology(new Ontology());
+  ingestBuild(o, { space: SPACE, dir: "d", manifest: manifest() });
+  ingestBuild(o, { space: SPACE, dir: "d", manifest: manifest({ model: "mock-2", intent: "A todo app, dark" }) });
+  const gid = `g:${SPACE}/d`;
+  assert.equal(o.linked("usesModel", "Generation", gid).length, 1);
+  assert.equal(o.linked("usesModel", "Generation", gid)[0].object.id, "m:mock/mock-2");
+  assert.equal(o.getObject("Prompt", `p:${SPACE}/d`).text, "A todo app, dark");
+});
+
+test("ingest survives bad records and path tricks, and persists across a reload", async (t) => {
+  const { tmp, root, svc } = await setup(t);
+  await writeBuild(root, SPACE, "evil-3", manifest({ files: ["../../etc/passwd", "ok.txt", 7, ""] }), { "ok.txt": "z" });
+  const out = await svc.ingest({ root });
+  assert.equal(out.skipped, 0);
+  // the ../ file is listed as an asset but never statted, so it has no size
+  assert.equal(svc.ontology.listObjects("Asset").some((a) => a.path.includes("..") && a.bytes !== undefined), false);
+  assert.equal(svc.ontology.hasObject("Asset", `a:${SPACE}/evil-3/ok.txt`), true);
+  await svc.flush();
+  const again = await new OntologyService({ dir: path.join(tmp, "ont") }).load();
+  assert.equal(again.ontology.listObjects("Generation").length, svc.ontology.listObjects("Generation").length);
+  assert.equal(again.query.search("Prompt", { text: "todo" }).objects.length >= 1, true);
+});
+
+test("ingest rejects a non-object manifest", () => {
+  const o = seedConjureOntology(new Ontology());
+  assert.throws(() => ingestBuild(o, { space: SPACE, dir: "d", manifest: null }), TypeError);
+});

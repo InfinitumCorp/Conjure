@@ -15,6 +15,7 @@ import { Ontology, OntologyError } from "./registry.js";
 import { Lineage } from "./lineage.js";
 import { AuditLog, PolicySet } from "./actions.js";
 import { QueryEngine } from "./query.js";
+import { ingestBuilds } from "./ingest.js";
 import { seedConjureOntology, seedConjureLineage, seedConjureActions, CONJURE_POLICIES, CONJURE_LINEAGE_NODES, CONJURE_LINEAGE_EDGES } from "./conjure.js";
 
 const exists = async (file) => fs.access(file).then(() => true, () => false);
@@ -73,6 +74,16 @@ export class OntologyService {
     };
     this.#writes = this.#writes.then(run, run);
     return this.#writes;
+  }
+
+  /**
+   * Load real builds (root/<space>/<dir>/conjure.json) into the ontology and save it. Safe to repeat:
+   * rows are replaced by id and assets keep the status an action gave them.
+   */
+  async ingest({ root, spaces, userIdForSpace } = {}) {
+    const out = await ingestBuilds({ ontology: this.ontology, lineage: this.lineage, root, spaces, userIdForSpace });
+    await this.#queue(["ontology", "lineage"]);
+    return out;
   }
 
   /** Wait for every pending save (tests, shutdown). */
