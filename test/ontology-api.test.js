@@ -225,6 +225,12 @@ describe("HTTP and agent routes", () => {
     assert.ok(mem.body.entries.every((e) => e.actor === "u_alice"));
   });
 
+  test("metrics: groupByLink with extra dotted segments is rejected, not silently truncated", async () => {
+    const bad = await h.call("owner", "GET", "/api/ontology/metrics/generation_success_rate?groupByLink=usesModel.tier.extra");
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.code, "invalid_query");
+  });
+
   test("audit: limit=0 is rejected instead of returning the whole log; limit=1 returns the latest entry", async () => {
     const zero = await h.call("owner", "GET", "/api/ontology/audit?limit=0");
     assert.equal(zero.status, 400);

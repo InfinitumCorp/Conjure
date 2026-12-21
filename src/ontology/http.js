@@ -172,7 +172,9 @@ async function route(req, url, service, principal) {
     const gl = strParam(q, "groupByLink");
     let groupByLink;
     if (gl) {
-      const [link, property] = gl.split(".");
+      const segs = gl.split(".");
+      if (segs.length > 2) throw new OntologyError("invalid_query", "groupByLink must be link or link.property");
+      const [link, property] = segs;
       groupByLink = property ? { link, property } : { link };
     }
     const groupBy = listParam(q, "groupBy");
