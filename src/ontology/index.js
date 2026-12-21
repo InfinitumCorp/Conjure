@@ -2,6 +2,7 @@ export { Ontology, OntologyError, matchWhere, computeAggregate, PROPERTY_TYPES, 
 export { QueryEngine, MAX_DEPTH, MAX_NODES, MAX_PATHS, MAX_LIMIT } from "./query.js";
 export { Lineage, LINEAGE_FORMAT, NODE_KINDS, nodeId } from "./lineage.js";
 export { ActionRegistry, AuditLog, PolicySet, canonicalJSON, checkPrincipal, AUDIT_FORMAT, PARAM_TYPES, OUTCOMES } from "./actions.js";
+export { ingestBuild, ingestBuilds } from "./ingest.js";
 export { OntologyService } from "./service.js";
 export { handleOntology, ontologyPrincipal } from "./http.js";
 export {
