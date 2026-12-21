@@ -107,6 +107,8 @@ test("neighbours follow links in both directions and can be narrowed", () => {
   assert.deepEqual(q.neighbours("Asset", "a1", { links: ["containsAsset"] }).map((e) => e.object.id), ["pr1"]);
   assert.throws(() => q.neighbours("Asset", "a1", { links: ["ghost"] }), code("invalid_query"));
   assert.throws(() => q.neighbours("Asset", "a1", { direction: "sideways" }), code("invalid_query"));
+  assert.throws(() => q.neighbours("Asset", "a1", { direction: null }), code("invalid_query"));
+  assert.throws(() => q.search("Generation", { order: null }), code("invalid_query"));
   assert.throws(() => q.neighbours("Asset", "zzz"), code("not_found"));
   // Bob's generation is invisible to Alice, so the model's in-edges only show hers.
   assert.deepEqual(q.neighbours("Model", "m-fast", { principal: alice }).map((e) => e.object.id), ["g2", "g3"]);
