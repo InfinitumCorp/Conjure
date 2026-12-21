@@ -291,7 +291,7 @@ export class Ontology {
     const next = normalizeObjectType(def);
     const d = diffObjectType(prev, next);
     if (!d.added.length && !d.removed.length && !d.changed.length && !d.meta) return clone(prev);
-    if (d.breaking && !allowBreaking) {
+    if (d.breaking && allowBreaking !== true) {
       fail("breaking_change", `${next.name}: breaking schema change (removed ${d.removed.join(",") || "-"}, changed ${d.changed.join(",") || "-"}); pass allowBreaking`);
     }
     if (prev.primaryKey !== next.primaryKey) fail("breaking_change", `${next.name}: the primary key cannot change`);

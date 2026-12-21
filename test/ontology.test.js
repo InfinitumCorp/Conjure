@@ -95,6 +95,7 @@ test("schema updates bump the version, record the change and guard breaking ones
 
   const { name: _drop, ...withoutName } = added.properties;
   assert.throws(() => o.updateObjectType({ ...added, properties: withoutName }), code("breaking_change"));
+  assert.throws(() => o.updateObjectType({ ...added, properties: withoutName }, { allowBreaking: "false" }), code("breaking_change"));
   const removed = o.updateObjectType({ ...added, properties: withoutName }, { allowBreaking: true });
   assert.equal(removed.version, 3);
   assert.deepEqual(removed.history.at(-1).removed, ["name"]);
