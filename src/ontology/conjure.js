@@ -146,6 +146,15 @@ export const CONJURE_METRICS = Object.freeze([
     description: "Number of assets whose status is published.",
     tags: ["volume"],
   },
+  {
+    name: "asset_archived_count",
+    objectType: "Asset",
+    aggregate: "count",
+    where: { status: "archived" },
+    unit: "assets",
+    description: "Number of assets whose status is archived.",
+    tags: ["volume"],
+  },
 ]);
 
 /** Add Conjure's object types, links and metrics to an ontology (a new one if none is given). */

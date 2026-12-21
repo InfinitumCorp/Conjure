@@ -66,3 +66,18 @@ test("asset_published_count counts only published assets", async () => {
   o.putObject("Asset", { ...a, status: "published", publishedAt: "2026-01-02T00:00:00Z" });
   assert.equal(q.aggregate("asset_published_count").value, 1);
 });
+
+test("asset_archived_count counts only archived assets", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const manifest = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], durationMs: 1, verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "d", manifest, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("asset_archived_count").value, 0);
+  const a = o.getObject("Asset", "a:s/d/a.html");
+  o.putObject("Asset", { ...a, status: "archived" });
+  assert.equal(q.aggregate("asset_archived_count").value, 1);
+});

@@ -138,6 +138,7 @@ any seeded definitions that are missing from the stored files.
 | `generation_latency_p95_ms` | 95th percentile (nearest rank) `latencyMs` of generations that ended done |
 | `generation_count` | number of generations in any state |
 | `asset_published_count` | number of assets whose status is published |
+| `asset_archived_count` | number of assets whose status is archived |
 
 **Actions**: `regenerate`, `publish_asset` and `archive_asset`. See section 6.
 
