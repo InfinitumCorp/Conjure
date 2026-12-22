@@ -134,6 +134,7 @@ any seeded definitions that are missing from the stored files.
 | Metric | Computation |
 | --- | --- |
 | `generation_success_rate` | done / (done + failed). Cancelled and in-flight runs are left out. |
+| `generation_failure_rate` | failed / (done + failed). Cancelled and in-flight runs are left out. |
 | `generation_latency_avg_ms` | mean `latencyMs` of generations that ended done |
 | `generation_latency_p95_ms` | 95th percentile (nearest rank) `latencyMs` of generations that ended done |
 | `generation_count` | number of generations in any state |

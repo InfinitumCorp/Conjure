@@ -109,6 +109,16 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["kpi"],
   },
   {
+    name: "generation_failure_rate",
+    objectType: "Generation",
+    aggregate: "ratio",
+    where: { status: { in: ["done", "failed"] } },
+    numerator: { status: "failed" },
+    unit: "ratio",
+    description: "Finished generations that ended failed, over all done or failed ones. Cancelled and in-flight runs are left out.",
+    tags: ["kpi"],
+  },
+  {
     name: "generation_latency_avg_ms",
     objectType: "Generation",
     aggregate: "avg",
