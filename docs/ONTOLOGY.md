@@ -144,6 +144,7 @@ any seeded definitions that are missing from the stored files.
 | `generation_latency_max_ms` | slowest wall time of generations that ended done |
 | `generation_latency_min_ms` | fastest wall time of generations that ended done |
 | `generation_latency_p50_ms` | median (nearest rank) wall time of generations that ended done |
+| `prompt_count` | number of prompts recorded |
 | `asset_count` | number of assets in any state |
 | `generation_count` | number of generations in any state |
 

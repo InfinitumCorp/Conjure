@@ -185,3 +185,17 @@ test("CONJURE_METRICS has no duplicate names (seeding would silently skip them)"
   const names = CONJURE_METRICS.map((m) => m.name);
   assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
 });
+
+test("prompt_count counts prompts", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("prompt_count").value, 0);
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: base, userId: "u" });
+  ingestBuild(o, { space: "s", dir: "b", manifest: base, userId: "u" });
+  assert.equal(q.aggregate("prompt_count").value, 2);
+});
