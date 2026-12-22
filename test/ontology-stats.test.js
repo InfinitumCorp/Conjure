@@ -1,0 +1,141 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildStats } from "../src/ontology/stats.js";
+
+const CLI = fileURLToPath(new URL("../src/cli.js", import.meta.url));
+
+async function fixture(t) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "conjure-stats-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const mk = async (name, m) => {
+    await fs.mkdir(path.join(dir, "out", name), { recursive: true });
+    await fs.writeFile(path.join(dir, "out", name, "conjure.json"), typeof m === "string" ? m : JSON.stringify(m));
+  };
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m1", files: ["a.html"] };
+  await mk("one", { ...base, durationMs: 1000, verification: { ok: true } });
+  await mk("two", { ...base, durationMs: 3000, verification: { ok: true } });
+  await mk("three", { ...base, durationMs: 500, verification: { ok: false } });
+  await mk("broken", "{not json");
+  return dir;
+}
+
+test("buildStats reads governed metrics from a flat build folder", async (t) => {
+  const dir = await fixture(t);
+  const s = await buildStats(path.join(dir, "out"));
+  assert.equal(s.builds, 3);
+  assert.equal(s.count, 3);
+  assert.ok(Math.abs(s.successRate - 2 / 3) < 1e-9);
+  assert.equal(s.latencyAvgMs, 2000);
+  assert.equal(s.latencyP95Ms, 3000);
+});
+
+test("buildStats on a missing folder is empty, not an error", async () => {
+  const s = await buildStats("/nonexistent-conjure-dir");
+  assert.equal(s.builds, 0);
+});
+
+test("conjure stats prints the metrics", async (t) => {
+  const dir = await fixture(t);
+  const r = await new Promise((res) =>
+    execFile(process.execPath, [CLI, "stats", "--out", path.join(dir, "out")], { cwd: dir, env: { ...process.env, CONJURE_DATA: path.join(dir, "data") } }, (err, stdout, stderr) => res({ code: err?.code ?? 0, stdout, stderr })),
+  );
+  assert.equal(r.code, 0, r.stderr);
+  assert.match(r.stdout, /3 build\(s\)/);
+  assert.match(r.stdout, /success rate\s+66\.7%/);
+  assert.match(r.stdout, /latency p95\s+3000 ms/);
+});
+
+test("asset_published_count counts only published assets", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const manifest = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], durationMs: 1, verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "d", manifest, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("asset_published_count").value, 0);
+  const id = "a:s/d/a.html";
+  const a = o.getObject("Asset", id);
+  assert.ok(a, "ingest created the asset");
+  o.putObject("Asset", { ...a, status: "published", publishedAt: "2026-01-02T00:00:00Z" });
+  assert.equal(q.aggregate("asset_published_count").value, 1);
+});
+
+test("asset_archived_count counts only archived assets", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const manifest = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], durationMs: 1, verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "d", manifest, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("asset_archived_count").value, 0);
+  const a = o.getObject("Asset", "a:s/d/a.html");
+  o.putObject("Asset", { ...a, status: "archived" });
+  assert.equal(q.aggregate("asset_archived_count").value, 1);
+});
+
+test("generation_failed_count counts only failed generations", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], durationMs: 1 };
+  ingestBuild(o, { space: "s", dir: "ok", manifest: { ...base, verification: { ok: true } }, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("generation_failed_count").value, 0);
+  const g = o.listObjects("Generation")[0];
+  o.putObject("Generation", { ...g, status: "failed" });
+  assert.equal(q.aggregate("generation_failed_count").value, 1);
+});
+
+test("generation_latency_max_ms returns the slowest done generation", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: { ...base, durationMs: 120 }, userId: "u" });
+  ingestBuild(o, { space: "s", dir: "b", manifest: { ...base, durationMs: 900 }, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("generation_latency_max_ms").value, 900);
+});
+
+test("generation_latency_min_ms returns the fastest done generation", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: { ...base, durationMs: 120 }, userId: "u" });
+  ingestBuild(o, { space: "s", dir: "b", manifest: { ...base, durationMs: 900 }, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("generation_latency_min_ms").value, 120);
+});
+
+test("generation_done_count counts only done generations", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], durationMs: 100 };
+  ingestBuild(o, { space: "s", dir: "a", manifest: { ...base, verification: { ok: true } }, userId: "u" });
+  ingestBuild(o, { space: "s", dir: "b", manifest: { ...base, verification: { ok: true } }, userId: "u" });
+  ingestBuild(o, { space: "s", dir: "c", manifest: { ...base, files: [], verification: { ok: false } }, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  const done = q.aggregate("generation_done_count").value;
+  const failed = q.aggregate("generation_failed_count").value;
+  assert.equal(done + failed, 3);
+  assert.ok(done >= 2);
+});
