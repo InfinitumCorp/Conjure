@@ -143,6 +143,7 @@ any seeded definitions that are missing from the stored files.
 | `generation_done_count` | number of generations whose status is done |
 | `generation_latency_max_ms` | slowest wall time of generations that ended done |
 | `generation_latency_min_ms` | fastest wall time of generations that ended done |
+| `generation_latency_p50_ms` | median (nearest rank) wall time of generations that ended done |
 
 **Actions**: `regenerate`, `publish_asset` and `archive_asset`. See section 6.
 
