@@ -166,6 +166,15 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["volume"],
   },
   {
+    name: "asset_draft_count",
+    objectType: "Asset",
+    aggregate: "count",
+    where: { status: "draft" },
+    unit: "assets",
+    description: "Number of assets whose status is draft.",
+    tags: ["volume"],
+  },
+  {
     name: "generation_cancelled_count",
     objectType: "Generation",
     aggregate: "count",
