@@ -174,6 +174,16 @@ export const CONJURE_METRICS = Object.freeze([
     description: "Slowest wall time of generations that ended done.",
     tags: ["kpi", "latency"],
   },
+  {
+    name: "generation_latency_min_ms",
+    objectType: "Generation",
+    aggregate: "min",
+    property: "latencyMs",
+    where: { status: "done" },
+    unit: "ms",
+    description: "Fastest wall time of generations that ended done.",
+    tags: ["kpi", "latency"],
+  },
 ]);
 
 /** Add Conjure's object types, links and metrics to an ontology (a new one if none is given). */
