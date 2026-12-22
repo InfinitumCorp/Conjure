@@ -145,6 +145,7 @@ any seeded definitions that are missing from the stored files.
 | `generation_latency_min_ms` | fastest wall time of generations that ended done |
 | `generation_latency_p50_ms` | median (nearest rank) wall time of generations that ended done |
 | `asset_count` | number of assets in any state |
+| `generation_count` | number of generations in any state |
 
 **Actions**: `regenerate`, `publish_asset` and `archive_asset`. See section 6.
 
