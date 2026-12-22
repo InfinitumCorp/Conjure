@@ -174,6 +174,17 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["volume"],
   },
   {
+    name: "generation_latency_p50_ms",
+    objectType: "Generation",
+    aggregate: "percentile",
+    percentile: 50,
+    property: "latencyMs",
+    where: { status: "done" },
+    unit: "ms",
+    description: "Median (nearest rank) wall time of generations that ended done.",
+    tags: ["kpi", "latency"],
+  },
+  {
     name: "generation_latency_max_ms",
     objectType: "Generation",
     aggregate: "max",
@@ -182,6 +193,14 @@ export const CONJURE_METRICS = Object.freeze([
     unit: "ms",
     description: "Slowest wall time of generations that ended done.",
     tags: ["kpi", "latency"],
+  },
+  {
+    name: "asset_count",
+    objectType: "Asset",
+    aggregate: "count",
+    unit: "assets",
+    description: "Number of assets in any state.",
+    tags: ["volume"],
   },
   {
     name: "generation_latency_min_ms",

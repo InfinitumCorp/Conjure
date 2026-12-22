@@ -139,3 +139,49 @@ test("generation_done_count counts only done generations", async () => {
   assert.equal(done + failed, 3);
   assert.ok(done >= 2);
 });
+
+test("generation_latency_p50_ms is the nearest-rank median of done runs", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], verification: { ok: true } };
+  for (const [dir, ms] of [["a", 100], ["b", 300], ["c", 900]]) {
+    ingestBuild(o, { space: "s", dir, manifest: { ...base, durationMs: ms }, userId: "u" });
+  }
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("generation_latency_p50_ms").value, 300);
+});
+
+test("asset_count counts assets in any state", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("asset_count").value, 0);
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html", "b.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: base, userId: "u" });
+  assert.equal(q.aggregate("asset_count").value, 2);
+});
+
+test("generation_count counts generations in any state", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("generation_count").value, 0);
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: base, userId: "u" });
+  assert.equal(q.aggregate("generation_count").value, 1);
+});
+
+test("CONJURE_METRICS has no duplicate names (seeding would silently skip them)", async () => {
+  const { CONJURE_METRICS } = await import("../src/ontology/conjure.js");
+  const names = CONJURE_METRICS.map((m) => m.name);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+});
