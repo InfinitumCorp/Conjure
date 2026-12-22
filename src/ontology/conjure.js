@@ -203,6 +203,14 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["volume"],
   },
   {
+    name: "project_count",
+    objectType: "Project",
+    aggregate: "count",
+    unit: "projects",
+    description: "Number of projects (spaces) recorded.",
+    tags: ["volume"],
+  },
+  {
     name: "asset_count",
     objectType: "Asset",
     aggregate: "count",
