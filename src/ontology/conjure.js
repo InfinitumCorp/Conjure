@@ -195,6 +195,14 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["kpi", "latency"],
   },
   {
+    name: "asset_count",
+    objectType: "Asset",
+    aggregate: "count",
+    unit: "assets",
+    description: "Number of assets in any state.",
+    tags: ["volume"],
+  },
+  {
     name: "generation_latency_min_ms",
     objectType: "Generation",
     aggregate: "min",
