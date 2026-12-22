@@ -147,6 +147,7 @@ any seeded definitions that are missing from the stored files.
 | `prompt_count` | number of prompts recorded |
 | `project_count` | number of projects (spaces) recorded |
 | `user_count` | number of users recorded |
+| `model_count` | number of distinct models used |
 | `asset_count` | number of assets in any state |
 | `generation_count` | number of generations in any state |
 

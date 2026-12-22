@@ -219,6 +219,14 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["volume"],
   },
   {
+    name: "model_count",
+    objectType: "Model",
+    aggregate: "count",
+    unit: "models",
+    description: "Number of distinct models used.",
+    tags: ["volume"],
+  },
+  {
     name: "asset_count",
     objectType: "Asset",
     aggregate: "count",
