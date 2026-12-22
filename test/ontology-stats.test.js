@@ -179,3 +179,9 @@ test("generation_count counts generations in any state", async () => {
   ingestBuild(o, { space: "s", dir: "a", manifest: base, userId: "u" });
   assert.equal(q.aggregate("generation_count").value, 1);
 });
+
+test("CONJURE_METRICS has no duplicate names (seeding would silently skip them)", async () => {
+  const { CONJURE_METRICS } = await import("../src/ontology/conjure.js");
+  const names = CONJURE_METRICS.map((m) => m.name);
+  assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
+});

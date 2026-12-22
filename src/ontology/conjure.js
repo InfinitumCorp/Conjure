@@ -195,14 +195,6 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["kpi", "latency"],
   },
   {
-    name: "generation_count",
-    objectType: "Generation",
-    aggregate: "count",
-    unit: "generations",
-    description: "Number of generations in any state.",
-    tags: ["volume"],
-  },
-  {
     name: "asset_count",
     objectType: "Asset",
     aggregate: "count",
