@@ -165,6 +165,15 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["volume"],
   },
   {
+    name: "generation_done_count",
+    objectType: "Generation",
+    aggregate: "count",
+    where: { status: "done" },
+    unit: "generations",
+    description: "Number of generations whose status is done.",
+    tags: ["volume"],
+  },
+  {
     name: "generation_latency_max_ms",
     objectType: "Generation",
     aggregate: "max",

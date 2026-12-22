@@ -122,3 +122,20 @@ test("generation_latency_min_ms returns the fastest done generation", async () =
   const q = new QueryEngine({ ontology: o });
   assert.equal(q.aggregate("generation_latency_min_ms").value, 120);
 });
+
+test("generation_done_count counts only done generations", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], durationMs: 100 };
+  ingestBuild(o, { space: "s", dir: "a", manifest: { ...base, verification: { ok: true } }, userId: "u" });
+  ingestBuild(o, { space: "s", dir: "b", manifest: { ...base, verification: { ok: true } }, userId: "u" });
+  ingestBuild(o, { space: "s", dir: "c", manifest: { ...base, files: [], verification: { ok: false } }, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  const done = q.aggregate("generation_done_count").value;
+  const failed = q.aggregate("generation_failed_count").value;
+  assert.equal(done + failed, 3);
+  assert.ok(done >= 2);
+});
