@@ -166,6 +166,15 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["volume"],
   },
   {
+    name: "generation_cancelled_count",
+    objectType: "Generation",
+    aggregate: "count",
+    where: { status: "cancelled" },
+    unit: "generations",
+    description: "Number of generations whose status is cancelled.",
+    tags: ["volume"],
+  },
+  {
     name: "generation_failed_count",
     objectType: "Generation",
     aggregate: "count",

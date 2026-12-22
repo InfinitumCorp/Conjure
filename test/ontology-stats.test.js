@@ -259,3 +259,18 @@ test("generation_failure_rate complements generation_success_rate", async () => 
   assert.equal(q.aggregate("generation_failure_rate").value, 0.25);
   assert.equal(q.aggregate("generation_success_rate").value, 0.75);
 });
+
+test("generation_cancelled_count counts only cancelled generations", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], durationMs: 1 };
+  ingestBuild(o, { space: "s", dir: "ok", manifest: { ...base, verification: { ok: true } }, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("generation_cancelled_count").value, 0);
+  const g = o.listObjects("Generation")[0];
+  o.putObject("Generation", { ...g, status: "cancelled" });
+  assert.equal(q.aggregate("generation_cancelled_count").value, 1);
+});
