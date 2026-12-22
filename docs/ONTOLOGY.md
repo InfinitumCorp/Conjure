@@ -146,6 +146,7 @@ any seeded definitions that are missing from the stored files.
 | `generation_latency_p50_ms` | median (nearest rank) wall time of generations that ended done |
 | `prompt_count` | number of prompts recorded |
 | `project_count` | number of projects (spaces) recorded |
+| `user_count` | number of users recorded |
 | `asset_count` | number of assets in any state |
 | `generation_count` | number of generations in any state |
 

@@ -213,3 +213,18 @@ test("project_count counts projects", async () => {
   ingestBuild(o, { space: "s2", dir: "a", manifest: base, userId: "u" });
   assert.equal(q.aggregate("project_count").value, 2);
 });
+
+test("user_count counts distinct users", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("user_count").value, 0);
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: base, userId: "u1" });
+  ingestBuild(o, { space: "s", dir: "b", manifest: base, userId: "u2" });
+  ingestBuild(o, { space: "s", dir: "c", manifest: base, userId: "u1" });
+  assert.equal(q.aggregate("user_count").value, 2);
+});
