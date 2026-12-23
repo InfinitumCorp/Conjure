@@ -364,3 +364,16 @@ test("asset_archived_rate is archived over all assets", async () => {
   o.putObject("Asset", { ...a, status: "archived" });
   assert.equal(q.aggregate("asset_archived_rate").value, 1);
 });
+
+test("generation_latency_p99_ms reads the slowest done generation of a small set", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: { ...base, durationMs: 100 }, userId: "u" });
+  ingestBuild(o, { space: "s", dir: "b", manifest: { ...base, durationMs: 900 }, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("generation_latency_p99_ms").value, 900);
+});

@@ -114,7 +114,7 @@ test("Conjure lineage: the governed graph comes from the ontology, field changes
   assert.ok(status.metrics.includes("metric:generation_success_rate"));
   // Generation.latencyMs feeds the latency metrics but not the success rate.
   const latency = g.impactOfField("Generation", "latencyMs");
-  assert.deepEqual(latency.metrics.sort(), ["metric:generation_latency_avg_ms", "metric:generation_latency_max_ms", "metric:generation_latency_min_ms", "metric:generation_latency_p50_ms", "metric:generation_latency_p95_ms", "metric:generation_latency_total_ms"]);
+  assert.deepEqual(latency.metrics.sort(), ["metric:generation_latency_avg_ms", "metric:generation_latency_max_ms", "metric:generation_latency_min_ms", "metric:generation_latency_p50_ms", "metric:generation_latency_p95_ms", "metric:generation_latency_p99_ms", "metric:generation_latency_total_ms"]);
 
   // Upstream of a metric: the build record the engine writes.
   const sources = g.upstream("metric:generation_success_rate", { kinds: "source" }).map((h) => h.id);
