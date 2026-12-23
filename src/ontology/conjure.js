@@ -166,6 +166,16 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["volume"],
   },
   {
+    name: "asset_published_rate",
+    objectType: "Asset",
+    aggregate: "ratio",
+    where: { status: { in: ["draft", "published"] } },
+    numerator: { status: "published" },
+    unit: "ratio",
+    description: "Live assets that are published, over all draft or published ones. Archived assets are left out.",
+    tags: ["kpi"],
+  },
+  {
     name: "asset_draft_count",
     objectType: "Asset",
     aggregate: "count",
