@@ -148,6 +148,7 @@ any seeded definitions that are missing from the stored files.
 | `asset_draft_rate` | draft assets over all assets |
 | `generation_latency_p5_ms` | 5th percentile wall time of done generations |
 | `generation_latency_p10_ms` | 10th percentile wall time of done generations |
+| `generation_latency_p20_ms` | 20th percentile wall time of done generations |
 | `generation_latency_p25_ms` | 25th percentile wall time of done generations |
 | `generation_latency_p75_ms` | 75th percentile wall time of done generations |
 | `generation_latency_p90_ms` | 90th percentile wall time of done generations |
