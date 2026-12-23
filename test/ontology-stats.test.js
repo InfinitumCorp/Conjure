@@ -320,3 +320,16 @@ test("generation_running_count counts only running generations", async () => {
   o.putObject("Generation", { ...g, status: "running" });
   assert.equal(q.aggregate("generation_running_count").value, 1);
 });
+
+test("generation_latency_total_ms sums latency of done generations only", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"] };
+  ingestBuild(o, { space: "s", dir: "a", manifest: { ...base, durationMs: 100, verification: { ok: true } }, userId: "u" });
+  ingestBuild(o, { space: "s", dir: "b", manifest: { ...base, durationMs: 250, verification: { ok: true } }, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("generation_latency_total_ms").value, 350);
+});
