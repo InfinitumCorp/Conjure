@@ -475,6 +475,15 @@ export const CONJURE_ACTIONS = Object.freeze([
     preconditions: [{ where: { status: { ne: "archived" } }, message: "the asset is already archived" }],
     set: { status: "archived", archivedAt: "$now" },
   },
+  {
+    name: "restore_asset",
+    objectType: "Asset",
+    description: "Restore an archived asset to draft",
+    roles: ["owner", "admin"],
+    parameters: { reason: { type: "string", maxLength: 500 } },
+    preconditions: [{ where: { status: "archived" }, message: "only an archived asset can be restored" }],
+    set: { status: "draft", archivedAt: null },
+  },
 ]);
 
 /** Conjure's governed action surface: policies plus the three seeded actions, over one ontology. */
