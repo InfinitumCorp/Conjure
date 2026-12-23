@@ -438,3 +438,16 @@ test("asset_draft_rate is draft over all assets", async () => {
   o.putObject("Asset", { ...a, status: "published" });
   assert.equal(q.aggregate("asset_draft_rate").value, 0);
 });
+
+test("generation_latency_p90_ms is the nearest-rank 90th percentile of done latencies", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  for (let i = 1; i <= 10; i++) {
+    ingestBuild(o, { space: "s", dir: `d${i}`, manifest: { intent: `x${i}`, createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], durationMs: i * 100, verification: { ok: true } }, userId: "u" });
+  }
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("generation_latency_p90_ms").value, 900);
+});
