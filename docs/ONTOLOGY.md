@@ -134,20 +134,36 @@ any seeded definitions that are missing from the stored files.
 | Metric | Computation |
 | --- | --- |
 | `generation_success_rate` | done / (done + failed). Cancelled and in-flight runs are left out. |
+| `generation_failure_rate` | failed / (done + failed). Cancelled and in-flight runs are left out. |
 | `generation_latency_avg_ms` | mean `latencyMs` of generations that ended done |
 | `generation_latency_p95_ms` | 95th percentile (nearest rank) `latencyMs` of generations that ended done |
 | `generation_count` | number of generations in any state |
 | `asset_published_count` | number of assets whose status is published |
 | `asset_archived_count` | number of assets whose status is archived |
+| `asset_published_rate` | published assets over draft or published ones; archived left out |
+| `asset_archived_rate` | archived assets over all assets |
+| `generation_cancelled_rate` | cancelled generations over all generations |
+| `generation_running_rate` | running generations over all generations |
+| `generation_queued_rate` | queued generations over all generations |
+| `generation_latency_p99_ms` | 99th percentile wall time of done generations |
+| `asset_draft_count` | number of assets whose status is draft |
+| `generation_cancelled_count` | number of generations whose status is cancelled |
+| `generation_queued_count` | number of generations whose status is queued |
+| `generation_running_count` | number of generations whose status is running |
 | `generation_failed_count` | number of generations whose status is failed |
 | `generation_done_count` | number of generations whose status is done |
 | `generation_latency_max_ms` | slowest wall time of generations that ended done |
 | `generation_latency_min_ms` | fastest wall time of generations that ended done |
+| `generation_latency_total_ms` | total wall time of generations that ended done |
 | `generation_latency_p50_ms` | median (nearest rank) wall time of generations that ended done |
+| `prompt_count` | number of prompts recorded |
+| `project_count` | number of projects (spaces) recorded |
+| `user_count` | number of users recorded |
+| `model_count` | number of distinct models used |
 | `asset_count` | number of assets in any state |
 | `generation_count` | number of generations in any state |
 
-**Actions**: `regenerate`, `publish_asset` and `archive_asset`. See section 6.
+**Actions**: `regenerate`, `publish_asset`, `archive_asset` and `restore_asset`. See section 6.
 
 ## 4a. Live data: loading real builds
 
@@ -238,6 +254,7 @@ Seeded actions:
 | `regenerate` | Generation (done, failed or cancelled) | owner, admin, member | puts a new queued Generation `<id>-r<n>` linked to the same Prompt and to the same Model, or to `params.modelId` |
 | `publish_asset` | Asset (draft) | owner, admin | `status = published`, `publishedAt = now` |
 | `archive_asset` | Asset (not archived) | owner, admin | `status = archived`, `archivedAt = now` |
+| `restore_asset` | Asset (archived) | owner, admin | `status = draft`, `archivedAt = null` |
 
 ### Audit log (`AuditLog`)
 

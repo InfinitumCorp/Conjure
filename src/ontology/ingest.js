@@ -40,6 +40,10 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
   const startedAt = duration === null ? createdAt : new Date(Date.parse(createdAt) - duration).toISOString();
   const ok = manifest.verification?.ok === true;
 
+  if (!ontology.hasObject("User", userId)) {
+    ontology.putObject("User", { id: userId, role: "member", createdAt });
+  }
+
   if (!ontology.hasObject("Project", space)) {
     ontology.putObject("Project", { id: space, name: `${userId} builds`, ownerId: userId, createdAt });
   }
