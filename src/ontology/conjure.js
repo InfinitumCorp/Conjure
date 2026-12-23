@@ -223,6 +223,15 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["kpi"],
   },
   {
+    name: "asset_draft_rate",
+    objectType: "Asset",
+    aggregate: "ratio",
+    numerator: { status: "draft" },
+    unit: "ratio",
+    description: "Share of all assets whose status is draft.",
+    tags: ["kpi"],
+  },
+  {
     name: "asset_draft_count",
     objectType: "Asset",
     aggregate: "count",
