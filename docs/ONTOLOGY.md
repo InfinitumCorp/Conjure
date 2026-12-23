@@ -143,6 +143,7 @@ any seeded definitions that are missing from the stored files.
 | `asset_draft_count` | number of assets whose status is draft |
 | `generation_cancelled_count` | number of generations whose status is cancelled |
 | `generation_queued_count` | number of generations whose status is queued |
+| `generation_running_count` | number of generations whose status is running |
 | `generation_failed_count` | number of generations whose status is failed |
 | `generation_done_count` | number of generations whose status is done |
 | `generation_latency_max_ms` | slowest wall time of generations that ended done |
