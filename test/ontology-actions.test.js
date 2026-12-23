@@ -59,8 +59,8 @@ test("action types are validated on registration", () => {
 
 test("Conjure seeds regenerate, publish_asset and archive_asset with MCP-style tool descriptors", () => {
   const { actions } = world();
-  assert.deepEqual(actions.list().map((a) => a.name), ["regenerate", "publish_asset", "archive_asset", "restore_asset", "unpublish_asset"]);
-  assert.deepEqual(actions.list(alice).map((a) => a.name), ["regenerate"]);
+  assert.deepEqual(actions.list().map((a) => a.name), ["regenerate", "publish_asset", "archive_asset", "restore_asset", "unpublish_asset", "cancel_generation"]);
+  assert.deepEqual(actions.list(alice).map((a) => a.name), ["regenerate", "cancel_generation"]);
   const tools = actions.toolDescriptors(owner);
   const archive = tools.find((t) => t.name === "ontology.action.archive_asset");
   assert.equal(archive.inputSchema.type, "object");
@@ -315,4 +315,18 @@ test("unpublish_asset returns a published asset to draft, and only owners/admins
   const a = o.getObject("Asset", "a1");
   assert.equal(a.status, "draft");
   assert.equal(a.publishedAt, null);
+});
+
+test("cancel_generation cancels only queued or running generations", () => {
+  const { o, actions } = world();
+  const g = o.listObjects("Generation").find((x) => ["queued", "running"].includes(x.status));
+  if (!g) {
+    const any = o.listObjects("Generation")[0];
+    assert.throws(() => actions.run("cancel_generation", { principal: owner, target: any.id }), code("precondition_failed"));
+    return;
+  }
+  actions.run("cancel_generation", { principal: owner, target: g.id, dryRun: true });
+  assert.equal(o.getObject("Generation", g.id).status, g.status);
+  actions.run("cancel_generation", { principal: owner, target: g.id });
+  assert.equal(o.getObject("Generation", g.id).status, "cancelled");
 });

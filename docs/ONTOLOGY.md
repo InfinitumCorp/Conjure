@@ -171,7 +171,7 @@ any seeded definitions that are missing from the stored files.
 | `asset_count` | number of assets in any state |
 | `generation_count` | number of generations in any state |
 
-**Actions**: `regenerate`, `publish_asset`, `archive_asset`, `restore_asset` and `unpublish_asset`. See section 6.
+**Actions**: `regenerate`, `publish_asset`, `archive_asset`, `restore_asset`, `unpublish_asset` and `cancel_generation`. See section 6.
 
 ## 4a. Live data: loading real builds
 
@@ -264,6 +264,7 @@ Seeded actions:
 | `archive_asset` | Asset (not archived) | owner, admin | `status = archived`, `archivedAt = now` |
 | `restore_asset` | Asset (archived) | owner, admin | `status = draft`, `archivedAt = null` |
 | `unpublish_asset` | Asset (published) | owner, admin | `status = draft`, `publishedAt = null` |
+| `cancel_generation` | Generation (queued or running) | owner, admin, member | `status = cancelled` |
 
 ### Audit log (`AuditLog`)
 
