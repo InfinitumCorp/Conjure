@@ -176,6 +176,15 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["kpi"],
   },
   {
+    name: "asset_archived_rate",
+    objectType: "Asset",
+    aggregate: "ratio",
+    numerator: { status: "archived" },
+    unit: "ratio",
+    description: "Share of all assets whose status is archived.",
+    tags: ["kpi"],
+  },
+  {
     name: "asset_draft_count",
     objectType: "Asset",
     aggregate: "count",
