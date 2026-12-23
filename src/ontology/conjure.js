@@ -214,6 +214,15 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["kpi"],
   },
   {
+    name: "generation_queued_rate",
+    objectType: "Generation",
+    aggregate: "ratio",
+    numerator: { status: "queued" },
+    unit: "ratio",
+    description: "Share of all generations whose status is queued.",
+    tags: ["kpi"],
+  },
+  {
     name: "asset_draft_count",
     objectType: "Asset",
     aggregate: "count",
