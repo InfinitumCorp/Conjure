@@ -290,3 +290,18 @@ test("asset_draft_count counts only draft assets", async () => {
   o.putObject("Asset", { ...a, status: "draft" });
   assert.equal(q.aggregate("asset_draft_count").value, 1);
 });
+
+test("generation_queued_count counts only queued generations", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], durationMs: 1 };
+  ingestBuild(o, { space: "s", dir: "ok", manifest: { ...base, verification: { ok: true } }, userId: "u" });
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("generation_queued_count").value, 0);
+  const g = o.listObjects("Generation")[0];
+  o.putObject("Generation", { ...g, status: "queued" });
+  assert.equal(q.aggregate("generation_queued_count").value, 1);
+});
