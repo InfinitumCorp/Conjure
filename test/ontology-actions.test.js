@@ -59,7 +59,7 @@ test("action types are validated on registration", () => {
 
 test("Conjure seeds regenerate, publish_asset and archive_asset with MCP-style tool descriptors", () => {
   const { actions } = world();
-  assert.deepEqual(actions.list().map((a) => a.name), ["regenerate", "publish_asset", "archive_asset", "restore_asset"]);
+  assert.deepEqual(actions.list().map((a) => a.name), ["regenerate", "publish_asset", "archive_asset", "restore_asset", "unpublish_asset"]);
   assert.deepEqual(actions.list(alice).map((a) => a.name), ["regenerate"]);
   const tools = actions.toolDescriptors(owner);
   const archive = tools.find((t) => t.name === "ontology.action.archive_asset");
@@ -302,4 +302,17 @@ test("restore_asset returns an archived asset to draft, and only owners/admins m
   const a = o.getObject("Asset", "a2");
   assert.equal(a.status, "draft");
   assert.equal(a.archivedAt, null);
+});
+
+test("unpublish_asset returns a published asset to draft, and only owners/admins may", () => {
+  const { o, actions } = world();
+  assert.throws(() => actions.run("unpublish_asset", { principal: owner, target: "a1" }), code("precondition_failed"));
+  actions.run("publish_asset", { principal: owner, target: "a1" });
+  assert.throws(() => actions.run("unpublish_asset", { principal: alice, target: "a1" }), code("forbidden"));
+  actions.run("unpublish_asset", { principal: owner, target: "a1", dryRun: true });
+  assert.equal(o.getObject("Asset", "a1").status, "published");
+  actions.run("unpublish_asset", { principal: owner, target: "a1" });
+  const a = o.getObject("Asset", "a1");
+  assert.equal(a.status, "draft");
+  assert.equal(a.publishedAt, null);
 });
