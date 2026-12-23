@@ -59,8 +59,8 @@ test("action types are validated on registration", () => {
 
 test("Conjure seeds regenerate, publish_asset and archive_asset with MCP-style tool descriptors", () => {
   const { actions } = world();
-  assert.deepEqual(actions.list().map((a) => a.name), ["regenerate", "publish_asset", "archive_asset", "restore_asset", "unpublish_asset", "cancel_generation"]);
-  assert.deepEqual(actions.list(alice).map((a) => a.name), ["regenerate", "cancel_generation"]);
+  assert.deepEqual(actions.list().map((a) => a.name), ["regenerate", "publish_asset", "archive_asset", "restore_asset", "unpublish_asset", "cancel_generation", "requeue_generation"]);
+  assert.deepEqual(actions.list(alice).map((a) => a.name), ["regenerate", "cancel_generation", "requeue_generation"]);
   const tools = actions.toolDescriptors(owner);
   const archive = tools.find((t) => t.name === "ontology.action.archive_asset");
   assert.equal(archive.inputSchema.type, "object");
@@ -329,4 +329,20 @@ test("cancel_generation cancels only queued or running generations", () => {
   assert.equal(o.getObject("Generation", g.id).status, g.status);
   actions.run("cancel_generation", { principal: owner, target: g.id });
   assert.equal(o.getObject("Generation", g.id).status, "cancelled");
+});
+
+test("requeue_generation requeues only failed or cancelled generations and clears results", () => {
+  const { o, actions } = world();
+  const bad = o.listObjects("Generation").find((x) => x.status === "done");
+  if (bad) assert.throws(() => actions.run("requeue_generation", { principal: owner, target: bad.id }), code("precondition_failed"));
+  const g = o.listObjects("Generation").find((x) => ["failed", "cancelled"].includes(x.status));
+  assert.ok(g, "fixture has a failed generation");
+  actions.run("requeue_generation", { principal: owner, target: g.id, dryRun: true });
+  assert.equal(o.getObject("Generation", g.id).status, g.status);
+  actions.run("requeue_generation", { principal: owner, target: g.id });
+  const after = o.getObject("Generation", g.id);
+  assert.equal(after.status, "queued");
+  assert.equal(after.error, null);
+  assert.equal(after.finishedAt, null);
+  assert.equal(after.latencyMs, null);
 });

@@ -588,6 +588,15 @@ export const CONJURE_ACTIONS = Object.freeze([
     preconditions: [{ where: { status: { in: ["queued", "running"] } }, message: "only a queued or running generation can be cancelled" }],
     set: { status: "cancelled" },
   },
+  {
+    name: "requeue_generation",
+    objectType: "Generation",
+    description: "Put a failed or cancelled generation back in the queue",
+    roles: ["owner", "admin", "member"],
+    parameters: { reason: { type: "string", maxLength: 500 } },
+    preconditions: [{ where: { status: { in: ["failed", "cancelled"] } }, message: "only a failed or cancelled generation can be requeued" }],
+    set: { status: "queued", error: null, finishedAt: null, latencyMs: null },
+  },
 ]);
 
 /** Conjure's governed action surface: policies plus the three seeded actions, over one ontology. */
