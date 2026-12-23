@@ -146,6 +146,7 @@ any seeded definitions that are missing from the stored files.
 | `generation_running_rate` | running generations over all generations |
 | `generation_queued_rate` | queued generations over all generations |
 | `asset_draft_rate` | draft assets over all assets |
+| `generation_latency_p75_ms` | 75th percentile wall time of done generations |
 | `generation_latency_p90_ms` | 90th percentile wall time of done generations |
 | `generation_latency_p99_ms` | 99th percentile wall time of done generations |
 | `asset_draft_count` | number of assets whose status is draft |
