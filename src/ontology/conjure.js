@@ -310,6 +310,17 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["kpi", "latency"],
   },
   {
+    name: "generation_latency_p30_ms",
+    objectType: "Generation",
+    aggregate: "percentile",
+    percentile: 30,
+    property: "latencyMs",
+    where: { status: "done" },
+    unit: "ms",
+    description: "30th percentile (nearest rank) wall time of generations that ended done.",
+    tags: ["kpi", "latency"],
+  },
+  {
     name: "generation_latency_p25_ms",
     objectType: "Generation",
     aggregate: "percentile",
@@ -567,6 +578,15 @@ export const CONJURE_ACTIONS = Object.freeze([
     parameters: { reason: { type: "string", maxLength: 500 } },
     preconditions: [{ where: { status: "published" }, message: "only a published asset can be unpublished" }],
     set: { status: "draft", publishedAt: null },
+  },
+  {
+    name: "cancel_generation",
+    objectType: "Generation",
+    description: "Cancel a queued or running generation",
+    roles: ["owner", "admin", "member"],
+    parameters: { reason: { type: "string", maxLength: 500 } },
+    preconditions: [{ where: { status: { in: ["queued", "running"] } }, message: "only a queued or running generation can be cancelled" }],
+    set: { status: "cancelled" },
   },
 ]);
 
