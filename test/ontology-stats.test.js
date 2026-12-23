@@ -516,3 +516,16 @@ test("generation_latency_p20_ms is the nearest-rank 20th percentile of done late
   const q = new QueryEngine({ ontology: o });
   assert.equal(q.aggregate("generation_latency_p20_ms").value, 200);
 });
+
+test("generation_latency_p30_ms is the nearest-rank 30th percentile of done latencies", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  for (let i = 1; i <= 10; i++) {
+    ingestBuild(o, { space: "s", dir: `d${i}`, manifest: { intent: `x${i}`, createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], durationMs: i * 100, verification: { ok: true } }, userId: "u" });
+  }
+  const q = new QueryEngine({ ontology: o });
+  assert.equal(q.aggregate("generation_latency_p30_ms").value, 300);
+});

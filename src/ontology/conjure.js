@@ -310,6 +310,17 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["kpi", "latency"],
   },
   {
+    name: "generation_latency_p30_ms",
+    objectType: "Generation",
+    aggregate: "percentile",
+    percentile: 30,
+    property: "latencyMs",
+    where: { status: "done" },
+    unit: "ms",
+    description: "30th percentile (nearest rank) wall time of generations that ended done.",
+    tags: ["kpi", "latency"],
+  },
+  {
     name: "generation_latency_p25_ms",
     objectType: "Generation",
     aggregate: "percentile",
