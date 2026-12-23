@@ -223,6 +223,15 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["kpi"],
   },
   {
+    name: "asset_draft_rate",
+    objectType: "Asset",
+    aggregate: "ratio",
+    numerator: { status: "draft" },
+    unit: "ratio",
+    description: "Share of all assets whose status is draft.",
+    tags: ["kpi"],
+  },
+  {
     name: "asset_draft_count",
     objectType: "Asset",
     aggregate: "count",
@@ -266,6 +275,17 @@ export const CONJURE_METRICS = Object.freeze([
     unit: "generations",
     description: "Number of generations whose status is failed.",
     tags: ["volume"],
+  },
+  {
+    name: "generation_latency_p90_ms",
+    objectType: "Generation",
+    aggregate: "percentile",
+    percentile: 90,
+    property: "latencyMs",
+    where: { status: "done" },
+    unit: "ms",
+    description: "90th percentile (nearest rank) wall time of generations that ended done.",
+    tags: ["kpi", "latency"],
   },
   {
     name: "generation_done_count",
