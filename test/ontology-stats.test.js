@@ -594,3 +594,15 @@ test("generation_latency_p85_ms is the nearest-rank 85th percentile of done late
   const q = new QueryEngine({ ontology: o });
   assert.equal(q.aggregate("generation_latency_p85_ms").value, 900);
 });
+
+test("asset_bytes_total sums known asset sizes", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html", "b.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: base, userId: "u", bytesOf: (f) => (f === "a.html" ? 100 : 25) });
+  assert.equal(q.aggregate("asset_bytes_total").value, 125);
+});
