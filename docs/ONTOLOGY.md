@@ -152,6 +152,7 @@ any seeded definitions that are missing from the stored files.
 | `generation_latency_p30_ms` | 30th percentile wall time of done generations |
 | `generation_latency_p40_ms` | 40th percentile wall time of done generations |
 | `generation_latency_p80_ms` | 80th percentile wall time of done generations |
+| `generation_latency_p85_ms` | 85th percentile wall time of done generations |
 | `generation_latency_p70_ms` | 70th percentile wall time of done generations |
 | `generation_latency_p60_ms` | 60th percentile wall time of done generations |
 | `generation_latency_p25_ms` | 25th percentile wall time of done generations |
