@@ -176,6 +176,7 @@ any seeded definitions that are missing from the stored files.
 | `asset_count` | number of assets in any state |
 | `asset_bytes_total` | total size in bytes of all assets whose size is known |
 | `asset_bytes_max` | size in bytes of the largest asset whose size is known |
+| `asset_bytes_min` | size in bytes of the smallest asset whose size is known |
 | `generation_count` | number of generations in any state |
 
 **Actions**: `regenerate`, `publish_asset`, `archive_asset`, `restore_asset`, `unpublish_asset`, `cancel_generation`, `requeue_generation`, `block_user` and `unblock_user`. See section 6.
