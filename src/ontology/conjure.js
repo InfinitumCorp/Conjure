@@ -488,6 +488,15 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["volume", "storage"],
   },
   {
+    name: "asset_bytes_max",
+    objectType: "Asset",
+    aggregate: "max",
+    property: "bytes",
+    unit: "bytes",
+    description: "Size of the largest asset whose size is known.",
+    tags: ["storage"],
+  },
+  {
     name: "generation_latency_min_ms",
     objectType: "Generation",
     aggregate: "min",
