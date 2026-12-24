@@ -112,7 +112,7 @@ describe("HTTP and agent routes", () => {
     assert.equal(own.body.objectTypes.length, 6);
     assert.equal(own.body.linkTypes.length, 4);
     assert.ok(own.body.metrics.some((m) => m.name === "generation_success_rate"));
-    assert.deepEqual(own.body.actions.map((a) => a.name).sort(), ["archive_asset", "cancel_generation", "publish_asset", "regenerate", "requeue_generation", "restore_asset", "unpublish_asset"]);
+    assert.deepEqual(own.body.actions.map((a) => a.name).sort(), ["archive_asset", "block_user", "cancel_generation", "publish_asset", "regenerate", "requeue_generation", "restore_asset", "unblock_user", "unpublish_asset"]);
     const mem = await h.call("alice", "GET", "/api/ontology");
     assert.deepEqual(mem.body.actions.map((a) => a.name), ["regenerate", "cancel_generation", "requeue_generation"]);
     assert.equal((await h.call("product", "GET", "/api/ontology")).status, 403);

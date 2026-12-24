@@ -59,7 +59,7 @@ test("action types are validated on registration", () => {
 
 test("Conjure seeds regenerate, publish_asset and archive_asset with MCP-style tool descriptors", () => {
   const { actions } = world();
-  assert.deepEqual(actions.list().map((a) => a.name), ["regenerate", "publish_asset", "archive_asset", "restore_asset", "unpublish_asset", "cancel_generation", "requeue_generation"]);
+  assert.deepEqual(actions.list().map((a) => a.name), ["regenerate", "publish_asset", "archive_asset", "restore_asset", "unpublish_asset", "cancel_generation", "requeue_generation", "block_user", "unblock_user"]);
   assert.deepEqual(actions.list(alice).map((a) => a.name), ["regenerate", "cancel_generation", "requeue_generation"]);
   const tools = actions.toolDescriptors(owner);
   const archive = tools.find((t) => t.name === "ontology.action.archive_asset");
@@ -345,4 +345,17 @@ test("requeue_generation requeues only failed or cancelled generations and clear
   assert.equal(after.error, null);
   assert.equal(after.finishedAt, null);
   assert.equal(after.latencyMs, null);
+});
+
+test("block_user and unblock_user flip User.blocked, owners/admins only", () => {
+  const { o, actions } = world();
+  assert.throws(() => actions.run("block_user", { principal: alice, target: bob.id }), code("forbidden"));
+  assert.throws(() => actions.run("unblock_user", { principal: owner, target: bob.id }), code("precondition_failed"));
+  actions.run("block_user", { principal: owner, target: bob.id, dryRun: true });
+  assert.notEqual(o.getObject("User", bob.id).blocked, true);
+  actions.run("block_user", { principal: owner, target: bob.id });
+  assert.equal(o.getObject("User", bob.id).blocked, true);
+  assert.throws(() => actions.run("block_user", { principal: owner, target: bob.id }), code("precondition_failed"));
+  actions.run("unblock_user", { principal: owner, target: bob.id });
+  assert.equal(o.getObject("User", bob.id).blocked, false);
 });
