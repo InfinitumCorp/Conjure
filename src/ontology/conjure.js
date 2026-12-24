@@ -641,6 +641,24 @@ export const CONJURE_ACTIONS = Object.freeze([
     preconditions: [{ where: { status: { in: ["failed", "cancelled"] } }, message: "only a failed or cancelled generation can be requeued" }],
     set: { status: "queued", error: null, finishedAt: null, latencyMs: null },
   },
+  {
+    name: "block_user",
+    objectType: "User",
+    description: "Block a user so they can no longer act",
+    roles: ["owner", "admin"],
+    parameters: { reason: { type: "string", maxLength: 500 } },
+    preconditions: [{ where: { blocked: { ne: true } }, message: "the user is already blocked" }],
+    set: { blocked: true },
+  },
+  {
+    name: "unblock_user",
+    objectType: "User",
+    description: "Lift a block on a user",
+    roles: ["owner", "admin"],
+    parameters: { reason: { type: "string", maxLength: 500 } },
+    preconditions: [{ where: { blocked: true }, message: "only a blocked user can be unblocked" }],
+    set: { blocked: false },
+  },
 ]);
 
 /** Conjure's governed action surface: policies plus the three seeded actions, over one ontology. */
