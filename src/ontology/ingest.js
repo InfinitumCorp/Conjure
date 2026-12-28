@@ -73,7 +73,7 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
     ontology.link(link, genId, to);
   }
 
-  const files = (Array.isArray(manifest.files) ? manifest.files : []).filter((f) => typeof f === "string" && f && !path.isAbsolute(f) && !f.split(/[\\/]/).includes("..")).slice(0, MAX_FILES_PER_BUILD);
+  const files = (Array.isArray(manifest.files) ? manifest.files : []).filter((f) => typeof f === "string" && f && !path.isAbsolute(f) && !f.split(/[\\/]/).includes("..")).filter((f, i, all) => all.indexOf(f) === i).slice(0, MAX_FILES_PER_BUILD);
   const assets = [];
   for (const file of files) {
     const id = `a:${key}/${file}`;

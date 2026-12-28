@@ -201,3 +201,12 @@ test("a space name that would escape the build root is skipped, never read", asy
   assert.equal(out.skipped, 5);
   assert.equal(ontology.listObjects("Generation").length, 0);
 });
+
+test("ingest counts a file listed twice in a record only once", async (t) => {
+  const { root, svc } = await setup(t);
+  await writeBuild(root, SPACE, "dup-3", manifest({ files: ["a.txt", "a.txt", "b.txt"] }), { "a.txt": "a", "b.txt": "b" });
+  const out = await svc.ingest({ root });
+  const mine = svc.ontology.linked("producesAsset", "Generation", `g:${SPACE}/dup-3`);
+  assert.equal(mine.length, 2);
+  assert.equal(new Set(mine.map((m) => m.object.id)).size, 2);
+});
