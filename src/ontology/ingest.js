@@ -92,6 +92,11 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
     ontology.link("containsAsset", space, id);
     assets.push(id);
   }
+  // A refined build can drop files; their Assets would otherwise linger as ghosts.
+  const keep = new Set(assets);
+  for (const old of ontology.linked("producesAsset", "Generation", genId)) {
+    if (!keep.has(old.object.id)) ontology.deleteObject("Asset", old.object.id);
+  }
   return { generation: genId, assets };
 }
 
