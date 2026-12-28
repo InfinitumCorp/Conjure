@@ -233,3 +233,18 @@ test("cleanFile rejects escapes, absolute paths, NULs and non-strings; keeps cle
   assert.equal(cleanFile("./sub\\c.css"), "sub/c.css");
   assert.equal(cleanFile("dir/"), "dir");
 });
+
+test("ingestBuild tolerates hostile durationMs and createdAt values without throwing", () => {
+  for (const [i, over] of [
+    { durationMs: -5 }, { durationMs: NaN }, { durationMs: Infinity }, { durationMs: "12" }, { durationMs: null },
+    { createdAt: "not a date" }, { createdAt: 12345 }, { createdAt: null }, { history: "x" }, { history: [null] },
+  ].entries()) {
+    const o = new Ontology();
+    seedConjureOntology(o);
+    const out = ingestBuild(o, { space: SPACE, dir: `h-${i}`, manifest: manifest(over) });
+    const gen = o.getObject("Generation", out.generation);
+    assert.ok(gen, JSON.stringify(over));
+    if ("durationMs" in over) assert.equal(gen.latencyMs, null, JSON.stringify(over));
+    assert.ok(Number.isFinite(Date.parse(gen.startedAt)), JSON.stringify(over));
+  }
+});
