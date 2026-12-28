@@ -81,7 +81,7 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
     ontology.link(link, genId, to);
   }
 
-  const files = (Array.isArray(manifest.files) ? manifest.files : []).map(cleanFile).filter((f) => f !== null).filter((f, i, all) => all.indexOf(f) === i).slice(0, MAX_FILES_PER_BUILD);
+  const files = (Array.isArray(manifest.files) ? manifest.files : []).map(cleanFile).filter((f) => f !== null).filter((f, i, all) => all.indexOf(f) === i).filter((f) => `a:${key}/${f}`.length <= 256).slice(0, MAX_FILES_PER_BUILD); // an over-long id would throw after the Generation was written
   const assets = [];
   for (const file of files) {
     const id = `a:${key}/${file}`;

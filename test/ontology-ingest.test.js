@@ -283,3 +283,13 @@ test("ingest survives a build with an extremely long file name and still loads i
   assert.ok(gen, "generation for the build exists");
   assert.ok(svc.ontology.getObject("Asset", `a:${SPACE}/long-3/ok.html`));
 });
+
+test("ingestBuild skips files whose asset id would be too long instead of failing half-way", () => {
+  const o = new Ontology();
+  seedConjureOntology(o);
+  const space = "s".repeat(125), dir = "d".repeat(125);
+  const out = ingestBuild(o, { space, dir, manifest: manifest({ files: ["a.html"] }) });
+  assert.deepEqual(out.assets, []);
+  assert.ok(o.getObject("Generation", `g:${space}/${dir}`));
+  assert.equal(o.listObjects("Asset").length, 0);
+});
