@@ -58,8 +58,8 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
   const promptId = `p:${key}`;
   ontology.putObject("Prompt", { id: promptId, text: String(manifest.intent ?? "").slice(0, MAX_TEXT) || "(no intent recorded)", userId, createdAt });
 
-  const provider = typeof manifest.provider === "string" && manifest.provider ? manifest.provider : "unknown";
-  const modelName = typeof manifest.model === "string" && manifest.model ? manifest.model : "unknown";
+  const provider = typeof manifest.provider === "string" && manifest.provider ? manifest.provider.slice(0, 100) : "unknown";
+  const modelName = typeof manifest.model === "string" && manifest.model ? manifest.model.slice(0, 100) : "unknown";
   const modelId = `m:${provider}/${modelName}`;
   if (!ontology.hasObject("Model", modelId)) ontology.putObject("Model", { id: modelId, provider, name: modelName });
 

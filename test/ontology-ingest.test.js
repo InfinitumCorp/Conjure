@@ -248,3 +248,16 @@ test("ingestBuild tolerates hostile durationMs and createdAt values without thro
     assert.ok(Number.isFinite(Date.parse(gen.startedAt)), JSON.stringify(over));
   }
 });
+
+test("ingestBuild survives hostile provider/model values and caps their length", () => {
+  for (const [i, over] of [
+    { provider: "p".repeat(5000), model: "m".repeat(5000) }, { provider: 5, model: {} }, { provider: ["x"], model: null }, { provider: "a/b", model: "c/d" },
+  ].entries()) {
+    const o = new Ontology();
+    seedConjureOntology(o);
+    const out = ingestBuild(o, { space: SPACE, dir: `pm-${i}`, manifest: manifest(over) });
+    const [m] = o.linked("usesModel", "Generation", out.generation);
+    assert.ok(m, JSON.stringify(over).slice(0, 40));
+    assert.ok(m.object.id.length <= 300, `id length ${m.object.id.length}`);
+  }
+});
