@@ -272,3 +272,14 @@ test("ingestBuild survives hostile intent values and caps the stored prompt text
     assert.ok(p.object.text.length > 0 && p.object.text.length <= 4000, `text length ${p.object.text.length}`);
   }
 });
+
+test("ingest survives a build with an extremely long file name and still loads its other files", async (t) => {
+  const { root, svc } = await setup(t);
+  const long = "x".repeat(5000) + ".js";
+  await writeBuild(root, SPACE, "long-3", manifest({ files: ["ok.html", long] }), { "ok.html": "<p>ok</p>" });
+  const out = await svc.ingest({ root, userIdForSpace: (s) => s });
+  assert.ok(out.builds >= 3);
+  const gen = svc.ontology.getObject("Generation", `g:${SPACE}/long-3`);
+  assert.ok(gen, "generation for the build exists");
+  assert.ok(svc.ontology.getObject("Asset", `a:${SPACE}/long-3/ok.html`));
+});

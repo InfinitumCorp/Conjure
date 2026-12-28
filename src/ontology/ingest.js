@@ -11,6 +11,7 @@ import path from "node:path";
 export const MAX_BUILDS_PER_SPACE = 5000;
 export const MAX_FILES_PER_BUILD = 500;
 const MAX_TEXT = 4000;
+const MAX_FILE_NAME = 512;
 
 const MIME = Object.freeze({
   html: "text/html", htm: "text/html", css: "text/css", js: "text/javascript", mjs: "text/javascript",
@@ -21,7 +22,7 @@ const MIME = Object.freeze({
 
 // "./a.html", "a.html" and "sub//a.html" name the same file once cleaned; "" / "." / ".." escapes are rejected.
 export const cleanFile = (f) => {
-  if (typeof f !== "string" || !f || f.includes("\0")) return null;
+  if (typeof f !== "string" || !f || f.length > MAX_FILE_NAME || f.includes("\0")) return null;
   const n = path.posix.normalize(f.replace(/\\/g, "/")).replace(/\/+$/, "");
   return n === "" || n === "." || n === ".." || n.startsWith("../") || n.startsWith("/") || path.win32.isAbsolute(f) ? null : n;
 };
