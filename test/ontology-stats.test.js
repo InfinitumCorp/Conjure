@@ -630,3 +630,15 @@ test("asset_bytes_min is the smallest known asset size", async () => {
   ingestBuild(o, { space: "s", dir: "a", manifest: base, userId: "u", bytesOf: (f) => (f === "a.html" ? 100 : 25) });
   assert.equal(q.aggregate("asset_bytes_min").value, 25);
 });
+
+test("asset_bytes_avg is the mean known asset size", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html", "b.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: base, userId: "u", bytesOf: (f) => (f === "a.html" ? 100 : 20) });
+  assert.equal(q.aggregate("asset_bytes_avg").value, 60);
+});

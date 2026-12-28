@@ -506,6 +506,15 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["storage"],
   },
   {
+    name: "asset_bytes_avg",
+    objectType: "Asset",
+    aggregate: "avg",
+    property: "bytes",
+    unit: "bytes",
+    description: "Mean size of assets whose size is known.",
+    tags: ["storage"],
+  },
+  {
     name: "generation_latency_min_ms",
     objectType: "Generation",
     aggregate: "min",
