@@ -150,3 +150,10 @@ test("a refined build that drops a file removes that Asset instead of leaving a 
   assert.equal(o.linked("producesAsset", "Generation", `g:${SPACE}/d`).length, 1);
   assert.equal(o.linked("containsAsset", "Project", SPACE).length, 1);
 });
+
+test("ingestBuild ignores file names that escape the build folder", () => {
+  const ont = seedConjureOntology(new Ontology());
+  const out = ingestBuild(ont, { space: SPACE, dir: "esc-1", manifest: manifest({ files: ["ok.html", "../secret.txt", "a/../../b.txt", "/etc/passwd"] }) });
+  assert.deepEqual(out.assets, [`a:${SPACE}/esc-1/ok.html`]);
+  assert.equal(ont.listObjects("Asset").filter((a) => a.path.includes("..")).length, 0);
+});
