@@ -210,3 +210,16 @@ test("ingest counts a file listed twice in a record only once", async (t) => {
   assert.equal(mine.length, 2);
   assert.equal(new Set(mine.map((m) => m.object.id)).size, 2);
 });
+
+test("ingest treats ./a.html, a.html and sub//b.js spellings as one file and keeps its size", async (t) => {
+  const { tmp, root, svc } = await setup(t);
+  await writeBuild(root, SPACE, "norm-3", manifest({ files: ["a.html", "./a.html", "sub//b.js", "sub\\b.js", ".", "./"] }), { "a.html": "abc" });
+  await fs.mkdir(path.join(root, SPACE, "norm-3", "sub"), { recursive: true });
+  await fs.writeFile(path.join(root, SPACE, "norm-3", "sub", "b.js"), "12");
+  await svc.ingest({ root });
+  const ids = svc.ontology.linked("producesAsset", "Generation", `g:${SPACE}/norm-3`).map((l) => l.object.id).sort();
+  assert.deepEqual(ids, [`a:${SPACE}/norm-3/a.html`, `a:${SPACE}/norm-3/sub/b.js`]);
+  assert.equal(svc.ontology.getObject("Asset", `a:${SPACE}/norm-3/a.html`).bytes, 3);
+  assert.equal(svc.ontology.getObject("Asset", `a:${SPACE}/norm-3/sub/b.js`).bytes, 2);
+  void tmp;
+});

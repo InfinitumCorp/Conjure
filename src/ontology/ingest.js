@@ -19,6 +19,13 @@ const MIME = Object.freeze({
   py: "text/x-python", ts: "text/typescript", csv: "text/csv", xml: "application/xml",
 });
 
+// "./a.html", "a.html" and "sub//a.html" name the same file once cleaned; "" / "." / ".." escapes are rejected.
+export const cleanFile = (f) => {
+  if (typeof f !== "string" || !f || f.includes("\0")) return null;
+  const n = path.posix.normalize(f.replace(/\\/g, "/")).replace(/\/+$/, "");
+  return n === "" || n === "." || n === ".." || n.startsWith("../") || n.startsWith("/") || path.win32.isAbsolute(f) ? null : n;
+};
+
 const mimeOf = (file) => MIME[path.extname(file).slice(1).toLowerCase()] ?? "application/octet-stream";
 const iso = (v) => {
   const t = typeof v === "string" || typeof v === "number" ? new Date(v) : null;
@@ -73,7 +80,7 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
     ontology.link(link, genId, to);
   }
 
-  const files = (Array.isArray(manifest.files) ? manifest.files : []).filter((f) => typeof f === "string" && f && !path.isAbsolute(f) && !f.split(/[\\/]/).includes("..")).filter((f, i, all) => all.indexOf(f) === i).slice(0, MAX_FILES_PER_BUILD);
+  const files = (Array.isArray(manifest.files) ? manifest.files : []).map(cleanFile).filter((f) => f !== null).filter((f, i, all) => all.indexOf(f) === i).slice(0, MAX_FILES_PER_BUILD);
   const assets = [];
   for (const file of files) {
     const id = `a:${key}/${file}`;
@@ -151,9 +158,10 @@ export async function ingestBuilds({ ontology, lineage, root, spaces, userIdForS
       try {
         const sizes = new Map();
         for (const f of Array.isArray(manifest.files) ? manifest.files.slice(0, MAX_FILES_PER_BUILD) : []) {
-          if (typeof f !== "string" || f.split(/[\\/]/).includes("..")) continue;
-          const st = await fs.lstat(path.join(base, d.name, f)).catch(() => null); // lstat: a symlink must not leak its target size
-          if (st?.isFile()) sizes.set(f, st.size);
+          const clean = cleanFile(f);
+          if (clean === null) continue;
+          const st = await fs.lstat(path.join(base, d.name, clean)).catch(() => null); // lstat: a symlink must not leak its target size
+          if (st?.isFile()) sizes.set(clean, st.size);
         }
         const out = ingestBuild(ontology, { space, dir: d.name, manifest, userId: userIdForSpace(space), bytesOf: (f) => sizes.get(f) });
         seen.add(d.name);
