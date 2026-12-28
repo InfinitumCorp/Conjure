@@ -261,3 +261,14 @@ test("ingestBuild survives hostile provider/model values and caps their length",
     assert.ok(m.object.id.length <= 300, `id length ${m.object.id.length}`);
   }
 });
+
+test("ingestBuild survives hostile intent values and caps the stored prompt text", () => {
+  for (const [i, intent] of ["x".repeat(100000), 5, {}, ["a"], null, ""].entries()) {
+    const o = new Ontology();
+    seedConjureOntology(o);
+    const out = ingestBuild(o, { space: SPACE, dir: `in-${i}`, manifest: manifest({ intent }) });
+    const [p] = o.linked("fromPrompt", "Generation", out.generation);
+    assert.ok(p, `intent case ${i}`);
+    assert.ok(p.object.text.length > 0 && p.object.text.length <= 4000, `text length ${p.object.text.length}`);
+  }
+});
