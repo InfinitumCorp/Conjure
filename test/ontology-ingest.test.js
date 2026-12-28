@@ -139,3 +139,14 @@ test("reingest needs a configured source and staff", async (t) => {
   const out = await svc.reingest();
   assert.equal(out.builds, 3);
 });
+
+test("a refined build that drops a file removes that Asset instead of leaving a ghost", () => {
+  const o = seedConjureOntology(new Ontology());
+  ingestBuild(o, { space: SPACE, dir: "d", manifest: manifest() });
+  assert.equal(o.listObjects("Asset").length, 2);
+  ingestBuild(o, { space: SPACE, dir: "d", manifest: manifest({ files: ["index.html"] }) });
+  const ids = o.listObjects("Asset").map((a) => a.id);
+  assert.deepEqual(ids, [`a:${SPACE}/d/index.html`]);
+  assert.equal(o.linked("producesAsset", "Generation", `g:${SPACE}/d`).length, 1);
+  assert.equal(o.linked("containsAsset", "Project", SPACE).length, 1);
+});

@@ -683,3 +683,72 @@ test("asset_published_bytes_total sums only published asset sizes", async () => 
   o.putObject("Asset", { ...a, status: "published", publishedAt: "2026-01-02T00:00:00Z" });
   assert.equal(q.aggregate("asset_published_bytes_total").value, 100);
 });
+
+test("asset_archived_bytes_total sums only archived asset sizes", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html", "b.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: base, userId: "u", bytesOf: (f) => (f === "a.html" ? 100 : 25) });
+  assert.equal(q.aggregate("asset_archived_bytes_total").value, 0);
+  const b = o.getObject("Asset", "a:s/a/b.html");
+  o.putObject("Asset", { ...b, status: "archived", archivedAt: "2026-01-02T00:00:00Z" });
+  assert.equal(q.aggregate("asset_archived_bytes_total").value, 25);
+});
+
+test("asset_draft_bytes_total sums only draft asset sizes", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html", "b.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: base, userId: "u", bytesOf: (f) => (f === "a.html" ? 100 : 25) });
+  const drafts = q.aggregate("asset_draft_bytes_total").value;
+  const b = o.getObject("Asset", "a:s/a/b.html");
+  o.putObject("Asset", { ...b, status: "archived", archivedAt: "2026-01-02T00:00:00Z" });
+  assert.equal(q.aggregate("asset_draft_bytes_total").value, drafts - 25);
+});
+
+test("asset status metrics partition the totals (counts and bytes)", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html", "b.html", "c.html"], verification: { ok: true } };
+  ingestBuild(o, { space: "s", dir: "a", manifest: base, userId: "u", bytesOf: (f) => ({ "a.html": 100, "b.html": 25, "c.html": 7 })[f] });
+  o.putObject("Asset", { ...o.getObject("Asset", "a:s/a/b.html"), status: "archived", archivedAt: "2026-01-02T00:00:00Z" });
+  o.putObject("Asset", { ...o.getObject("Asset", "a:s/a/c.html"), status: "published", publishedAt: "2026-01-02T00:00:00Z" });
+  const v = (n) => q.aggregate(n).value;
+  assert.equal(v("asset_published_count") + v("asset_archived_count") + v("asset_draft_count"), v("asset_count"));
+  assert.equal(v("asset_published_bytes_total") + v("asset_archived_bytes_total") + v("asset_draft_bytes_total"), v("asset_bytes_total"));
+  assert.equal(v("asset_bytes_total"), 132);
+});
+
+test("generation status counts partition generation_count and rates sum to 1", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"] };
+  for (const [dir, ok] of [["a", true], ["b", false], ["c", true], ["d", false]]) {
+    ingestBuild(o, { space: "s", dir, manifest: { ...base, verification: { ok } }, userId: "u" });
+  }
+  const g = o.listObjects("Generation");
+  o.putObject("Generation", { ...g[0], status: "cancelled" });
+  o.putObject("Generation", { ...g[1], status: "running" });
+  o.putObject("Generation", { ...g[2], status: "queued" });
+  const v = (n) => q.aggregate(n).value;
+  const names = ["done", "failed", "cancelled", "running", "queued"];
+  assert.equal(names.reduce((s, n) => s + v(`generation_${n}_count`), 0), v("generation_count"));
+  const rateSum = names.reduce((s, n) => s + v(`generation_${n}_rate`), 0);
+  assert.ok(Math.abs(rateSum - 1) < 1e-9, `rates sum to ${rateSum}`);
+});
