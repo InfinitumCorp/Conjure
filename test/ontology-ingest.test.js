@@ -157,3 +157,14 @@ test("ingestBuild ignores file names that escape the build folder", () => {
   assert.deepEqual(out.assets, [`a:${SPACE}/esc-1/ok.html`]);
   assert.equal(ont.listObjects("Asset").filter((a) => a.path.includes("..")).length, 0);
 });
+
+test("a symlinked file in a build gets no size from its target", async (t) => {
+  const { tmp, root, svc } = await setup(t);
+  await writeBuild(root, SPACE, "link-4", manifest({ files: ["real.txt", "link.txt"] }), { "real.txt": "abc" });
+  const secret = path.join(tmp, "outside.txt");
+  await fs.writeFile(secret, "x".repeat(999));
+  await fs.symlink(secret, path.join(root, SPACE, "link-4", "link.txt"));
+  await svc.ingest({ root });
+  assert.equal(svc.ontology.getObject("Asset", `a:${SPACE}/link-4/real.txt`).bytes, 3);
+  assert.equal(svc.ontology.getObject("Asset", `a:${SPACE}/link-4/link.txt`).bytes, undefined);
+});

@@ -139,7 +139,7 @@ export async function ingestBuilds({ ontology, lineage, root, spaces, userIdForS
         const sizes = new Map();
         for (const f of Array.isArray(manifest.files) ? manifest.files.slice(0, MAX_FILES_PER_BUILD) : []) {
           if (typeof f !== "string" || f.split(/[\\/]/).includes("..")) continue;
-          const st = await fs.stat(path.join(base, d.name, f)).catch(() => null);
+          const st = await fs.lstat(path.join(base, d.name, f)).catch(() => null); // lstat: a symlink must not leak its target size
           if (st?.isFile()) sizes.set(f, st.size);
         }
         const out = ingestBuild(ontology, { space, dir: d.name, manifest, userId: userIdForSpace(space), bytesOf: (f) => sizes.get(f) });
