@@ -168,3 +168,21 @@ test("a symlinked file in a build gets no size from its target", async (t) => {
   assert.equal(svc.ontology.getObject("Asset", `a:${SPACE}/link-4/real.txt`).bytes, 3);
   assert.equal(svc.ontology.getObject("Asset", `a:${SPACE}/link-4/link.txt`).bytes, undefined);
 });
+
+test("an oversized or symlinked conjure.json is skipped, not ingested", async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "conjure-ingest-m-"));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const root = path.join(tmp, "out");
+  await writeBuild(root, SPACE, "big-1", manifest({ intent: "x".repeat(1024 * 1024 + 10) }));
+  await writeBuild(root, SPACE, "real-2", manifest());
+  const target = path.join(tmp, "elsewhere.json");
+  await fs.writeFile(target, JSON.stringify(manifest({ intent: "leak" })));
+  await fs.mkdir(path.join(root, SPACE, "link-3"), { recursive: true });
+  await fs.symlink(target, path.join(root, SPACE, "link-3", "conjure.json"));
+  const ontology = new Ontology();
+  seedConjureOntology(ontology);
+  const { ingestBuilds } = await import("../src/ontology/ingest.js");
+  const out = await ingestBuilds({ ontology, root, spaces: [SPACE] });
+  assert.equal(out.builds, 1);
+  assert.equal(out.skipped, 2);
+});

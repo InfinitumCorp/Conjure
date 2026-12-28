@@ -100,6 +100,8 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
   return { generation: genId, assets };
 }
 
+const MAX_MANIFEST_BYTES = 1024 * 1024;
+
 /**
  * Scan OUT/<space>/<dir>/conjure.json for the given spaces and ingest every build found. A build
  * whose record is unreadable or invalid is skipped and counted, never fatal.
@@ -131,7 +133,13 @@ export async function ingestBuilds({ ontology, lineage, root, spaces, userIdForS
     for (const d of dirs) {
       let manifest;
       try {
-        manifest = JSON.parse(await fs.readFile(path.join(base, d.name, "conjure.json"), "utf8"));
+        const mp = path.join(base, d.name, "conjure.json");
+        const mst = await fs.lstat(mp); // a symlinked or oversized record is not a build record
+        if (!mst.isFile() || mst.size > MAX_MANIFEST_BYTES) {
+          found.skipped++;
+          continue;
+        }
+        manifest = JSON.parse(await fs.readFile(mp, "utf8"));
       } catch {
         continue; // not a build folder
       }
