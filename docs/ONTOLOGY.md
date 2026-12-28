@@ -142,6 +142,8 @@ any seeded definitions that are missing from the stored files.
 | `asset_archived_count` | number of assets whose status is archived |
 | `asset_published_rate` | published assets over draft or published ones; archived left out |
 | `asset_archived_rate` | archived assets over all assets |
+| `generation_done_rate` | done generations over all generations |
+| `generation_failed_rate` | failed generations over all generations |
 | `generation_cancelled_rate` | cancelled generations over all generations |
 | `generation_running_rate` | running generations over all generations |
 | `generation_queued_rate` | queued generations over all generations |
@@ -175,8 +177,10 @@ any seeded definitions that are missing from the stored files.
 | `model_count` | number of distinct models used |
 | `asset_count` | number of assets in any state |
 | `asset_bytes_total` | total size in bytes of all assets whose size is known |
+| `asset_published_bytes_total` | total size in bytes of published assets whose size is known |
 | `asset_bytes_max` | size in bytes of the largest asset whose size is known |
 | `asset_bytes_min` | size in bytes of the smallest asset whose size is known |
+| `asset_bytes_avg` | mean size in bytes of assets whose size is known |
 | `generation_count` | number of generations in any state |
 
 **Actions**: `regenerate`, `publish_asset`, `archive_asset`, `restore_asset`, `unpublish_asset`, `cancel_generation`, `requeue_generation`, `block_user` and `unblock_user`. See section 6.
