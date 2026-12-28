@@ -730,3 +730,25 @@ test("asset status metrics partition the totals (counts and bytes)", async () =>
   assert.equal(v("asset_published_bytes_total") + v("asset_archived_bytes_total") + v("asset_draft_bytes_total"), v("asset_bytes_total"));
   assert.equal(v("asset_bytes_total"), 132);
 });
+
+test("generation status counts partition generation_count and rates sum to 1", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"] };
+  for (const [dir, ok] of [["a", true], ["b", false], ["c", true], ["d", false]]) {
+    ingestBuild(o, { space: "s", dir, manifest: { ...base, verification: { ok } }, userId: "u" });
+  }
+  const g = o.listObjects("Generation");
+  o.putObject("Generation", { ...g[0], status: "cancelled" });
+  o.putObject("Generation", { ...g[1], status: "running" });
+  o.putObject("Generation", { ...g[2], status: "queued" });
+  const v = (n) => q.aggregate(n).value;
+  const names = ["done", "failed", "cancelled", "running", "queued"];
+  assert.equal(names.reduce((s, n) => s + v(`generation_${n}_count`), 0), v("generation_count"));
+  const rateSum = names.reduce((s, n) => s + v(`generation_${n}_rate`), 0);
+  assert.ok(Math.abs(rateSum - 1) < 1e-9, `rates sum to ${rateSum}`);
+});
