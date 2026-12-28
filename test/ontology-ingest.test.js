@@ -186,3 +186,18 @@ test("an oversized or symlinked conjure.json is skipped, not ingested", async (t
   assert.equal(out.builds, 1);
   assert.equal(out.skipped, 2);
 });
+
+test("a space name that would escape the build root is skipped, never read", async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "conjure-ingest-s-"));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const root = path.join(tmp, "out");
+  await fs.mkdir(root, { recursive: true });
+  await writeBuild(tmp, "outside", "b-1", manifest()); // tmp/outside/b-1, reachable as ../outside
+  const ontology = new Ontology();
+  seedConjureOntology(ontology);
+  const { ingestBuilds } = await import("../src/ontology/ingest.js");
+  const out = await ingestBuilds({ ontology, root, spaces: ["../outside", "..", ".", "a/b", ""] });
+  assert.equal(out.builds, 0);
+  assert.equal(out.skipped, 5);
+  assert.equal(ontology.listObjects("Generation").length, 0);
+});

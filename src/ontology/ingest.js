@@ -125,6 +125,11 @@ export async function ingestBuilds({ ontology, lineage, root, spaces, userIdForS
     list = top === null ? [] : [...new Set([...top.map((e) => e.name), ...spacesInOntology(ontology)])];
   }
   for (const space of list) {
+    // A space name is one folder under root; "..", "." or a separator would read outside it.
+    if (typeof space !== "string" || !space || space === "." || space === ".." || /[\\/\0]/.test(space)) {
+      found.skipped++;
+      continue;
+    }
     const base = path.join(root, space);
     const all = await readDirs(base);
     const dirs = (all ?? []).slice(0, MAX_BUILDS_PER_SPACE);
