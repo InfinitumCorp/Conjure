@@ -223,3 +223,13 @@ test("ingest treats ./a.html, a.html and sub//b.js spellings as one file and kee
   assert.equal(svc.ontology.getObject("Asset", `a:${SPACE}/norm-3/sub/b.js`).bytes, 2);
   void tmp;
 });
+
+test("cleanFile rejects escapes, absolute paths, NULs and non-strings; keeps clean relative names", async () => {
+  const { cleanFile } = await import("../src/ontology/ingest.js");
+  for (const bad of ["", ".", "..", "../x", "a/../../x", "/etc/passwd", "C:\\x\\y", "\\\\srv\\share\\f", "a\0b", null, 5, {}]) {
+    assert.equal(cleanFile(bad), null, JSON.stringify(bad));
+  }
+  assert.equal(cleanFile("a/../b.js"), "b.js");
+  assert.equal(cleanFile("./sub\\c.css"), "sub/c.css");
+  assert.equal(cleanFile("dir/"), "dir");
+});
