@@ -142,6 +142,7 @@ any seeded definitions that are missing from the stored files.
 | `asset_archived_count` | number of assets whose status is archived |
 | `asset_published_rate` | published assets over draft or published ones; archived left out |
 | `asset_archived_rate` | archived assets over all assets |
+| `generation_done_rate` | done generations over all generations |
 | `generation_cancelled_rate` | cancelled generations over all generations |
 | `generation_running_rate` | running generations over all generations |
 | `generation_queued_rate` | queued generations over all generations |

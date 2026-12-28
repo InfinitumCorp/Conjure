@@ -196,6 +196,15 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["kpi"],
   },
   {
+    name: "generation_done_rate",
+    objectType: "Generation",
+    aggregate: "ratio",
+    numerator: { status: "done" },
+    unit: "ratio",
+    description: "Share of all generations whose status is done, in-flight and cancelled runs included in the denominator.",
+    tags: ["kpi"],
+  },
+  {
     name: "generation_cancelled_rate",
     objectType: "Generation",
     aggregate: "ratio",
