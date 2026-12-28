@@ -655,3 +655,16 @@ test("generation_done_rate is done over all generations", async () => {
   ingestBuild(o, { space: "s", dir: "b", manifest: { ...base, verification: { ok: false } }, userId: "u" });
   assert.equal(q.aggregate("generation_done_rate").value, 0.5);
 });
+
+test("generation_failed_rate is failed over all generations", async () => {
+  const { Ontology } = await import("../src/ontology/registry.js");
+  const { QueryEngine } = await import("../src/ontology/query.js");
+  const { seedConjureOntology } = await import("../src/ontology/conjure.js");
+  const { ingestBuild } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  const q = new QueryEngine({ ontology: o });
+  const base = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"] };
+  ingestBuild(o, { space: "s", dir: "a", manifest: { ...base, verification: { ok: true } }, userId: "u" });
+  ingestBuild(o, { space: "s", dir: "b", manifest: { ...base, verification: { ok: false } }, userId: "u" });
+  assert.equal(q.aggregate("generation_failed_rate").value, 0.5);
+});
