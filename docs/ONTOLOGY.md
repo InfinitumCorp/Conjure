@@ -177,6 +177,7 @@ any seeded definitions that are missing from the stored files.
 | `model_count` | number of distinct models used |
 | `asset_count` | number of assets in any state |
 | `asset_bytes_total` | total size in bytes of all assets whose size is known |
+| `asset_published_bytes_total` | total size in bytes of published assets whose size is known |
 | `asset_bytes_max` | size in bytes of the largest asset whose size is known |
 | `asset_bytes_min` | size in bytes of the smallest asset whose size is known |
 | `asset_bytes_avg` | mean size in bytes of assets whose size is known |

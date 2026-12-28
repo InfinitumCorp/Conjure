@@ -506,6 +506,16 @@ export const CONJURE_METRICS = Object.freeze([
     tags: ["volume", "storage"],
   },
   {
+    name: "asset_published_bytes_total",
+    objectType: "Asset",
+    aggregate: "sum",
+    property: "bytes",
+    where: { status: "published" },
+    unit: "bytes",
+    description: "Total size of published assets whose size is known.",
+    tags: ["volume", "storage"],
+  },
+  {
     name: "asset_bytes_max",
     objectType: "Asset",
     aggregate: "max",
