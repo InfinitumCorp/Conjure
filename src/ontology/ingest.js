@@ -88,7 +88,8 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
   for (const file of files) {
     const id = `a:${key}/${file}`;
     const prev = ontology.getObject("Asset", id);
-    const bytes = bytesOf?.(file);
+    let bytes;
+    try { bytes = bytesOf?.(file); } catch { bytes = undefined; }
     ontology.putObject("Asset", {
       id,
       path: `${dir}/${file}`,

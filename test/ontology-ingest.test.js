@@ -341,3 +341,73 @@ test("ingestBuild maps mime by extension case-insensitively and falls back to oc
     README: "application/octet-stream", "x.tar.gz": "application/octet-stream",
   });
 });
+
+test("ingestBuild ignores non-integer, negative or throwing byte sizes instead of failing", () => {
+  const o = seedConjureOntology(new Ontology());
+  const sizes = { "a.html": 1.5, "b.js": -3, "c.css": "9", "d.txt": 12 };
+  const { assets } = ingestBuild(o, {
+    space: "s", dir: "d", manifest: manifest({ files: ["a.html", "b.js", "c.css", "d.txt", "e.md"] }),
+    bytesOf: (f) => { if (f === "e.md") throw new Error("boom"); return sizes[f]; },
+  });
+  const bytes = Object.fromEntries(assets.map((id) => [id.split("/").pop(), o.getObject("Asset", id).bytes]));
+  assert.deepEqual(bytes, { "a.html": undefined, "b.js": undefined, "c.css": undefined, "d.txt": 12, "e.md": undefined });
+});
+
+test("pruneSpace removes only vanished builds of that space and keeps shared Model/Project rows", async () => {
+  const { pruneSpace } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  for (const [space, dir] of [["s", "keep"], ["s", "gone"], ["s2", "gone"]]) ingestBuild(o, { space, dir, manifest: manifest() });
+  assert.equal(pruneSpace(o, "s", new Set(["keep"])), 1);
+  assert.ok(o.hasObject("Generation", "g:s/keep"));
+  assert.ok(!o.hasObject("Generation", "g:s/gone"));
+  assert.ok(!o.hasObject("Prompt", "p:s/gone"));
+  assert.equal(o.listObjects("Asset").filter((a) => a.id.startsWith("a:s/gone/")).length, 0);
+  assert.ok(o.hasObject("Generation", "g:s2/gone"), "other spaces untouched");
+  assert.ok(o.hasObject("Project", "s"));
+  assert.equal(pruneSpace(o, "s", new Set(["keep"])), 0, "idempotent");
+});
+
+test("re-ingesting a build keeps an Asset's published status and timestamps", () => {
+  const o = seedConjureOntology(new Ontology());
+  const { assets } = ingestBuild(o, { space: "s", dir: "d", manifest: manifest({ files: ["a.html"] }) });
+  const id = assets[0];
+  o.putObject("Asset", { ...o.getObject("Asset", id), status: "published", publishedAt: "2026-12-01T00:00:00.000Z" });
+  ingestBuild(o, { space: "s", dir: "d", manifest: manifest({ files: ["a.html"] }) });
+  const a = o.getObject("Asset", id);
+  assert.equal(a.status, "published");
+  assert.equal(a.publishedAt, "2026-12-01T00:00:00.000Z");
+  assert.equal(a.archivedAt, null);
+});
+
+test("re-ingesting a refined build that now verifies flips its Generation to done and updates the prompt text", () => {
+  const o = new Ontology();
+  seedConjureOntology(o);
+  const args = { space: SPACE, dir: "todo-9" };
+  const { generation } = ingestBuild(o, { ...args, manifest: manifest({ intent: "v1", verification: { ok: false } }) });
+  assert.equal(o.getObject("Generation", generation).status, "failed");
+  assert.equal(o.getObject("Generation", generation).error, "verification failed");
+  ingestBuild(o, { ...args, manifest: manifest({ intent: "v2 fixed", verification: { ok: true } }) });
+  const g = o.getObject("Generation", generation);
+  assert.equal(g.status, "done");
+  assert.equal(g.verified, true);
+  assert.equal(g.error, null);
+  assert.equal(o.getObject("Prompt", `p:${SPACE}/todo-9`).text, "v2 fixed");
+  assert.equal(o.linked("fromPrompt", "Generation", generation).length, 1);
+});
+
+test("ingestBuilds skips space names that would escape the root (.., separators, NUL, non-strings) and reads nothing outside it", async (t) => {
+  const { ingestBuilds } = await import("../src/ontology/ingest.js");
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "conjure-ingest-esc-"));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const root = path.join(tmp, "out");
+  await fs.mkdir(root, { recursive: true });
+  // A real build sits OUTSIDE root; "../" must not reach it.
+  await writeBuild(tmp, "outside", "evil-1", manifest());
+  const o = new Ontology();
+  seedConjureOntology(o);
+  const bad = ["..", ".", "", "a/b", "a\\b", "x\0y", null, 5];
+  const out = await ingestBuilds({ ontology: o, root, spaces: bad });
+  assert.equal(out.skipped, bad.length);
+  assert.equal(out.builds, 0);
+  assert.equal(o.listObjects("Generation").length, 0);
+});
