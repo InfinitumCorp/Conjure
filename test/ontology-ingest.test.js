@@ -293,3 +293,13 @@ test("ingestBuild skips files whose asset id would be too long instead of failin
   assert.ok(o.getObject("Generation", `g:${space}/${dir}`));
   assert.equal(o.listObjects("Asset").length, 0);
 });
+
+test("ingestBuild rejects an unusable build up front and leaves no User or Project behind", () => {
+  const o = new Ontology();
+  seedConjureOntology(o);
+  const space = "s".repeat(200), dir = "d".repeat(100);
+  assert.throws(() => ingestBuild(o, { space, dir, manifest: manifest() }), /too long/);
+  assert.equal(o.listObjects("User").length, 0);
+  assert.equal(o.listObjects("Project").length, 0);
+  assert.equal(o.listObjects("Prompt").length, 0);
+});

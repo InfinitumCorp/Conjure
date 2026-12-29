@@ -41,6 +41,8 @@ const iso = (v) => {
 export function ingestBuild(ontology, { space, dir, manifest, userId = space, bytesOf }) {
   if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) throw new TypeError("manifest must be an object");
   const key = `${space}/${dir}`;
+  // Every row id below embeds the key; reject up front so no User/Project is written for an unusable build.
+  if (`p:${key}`.length > 256 || String(userId).length > 256 || String(space).length > 256) throw new RangeError("build id too long for the ontology");
   const createdAt = iso(manifest.createdAt) ?? new Date(0).toISOString();
   const last = Array.isArray(manifest.history) ? manifest.history.at(-1) : null;
   const finishedAt = iso(last?.at) ?? createdAt;
