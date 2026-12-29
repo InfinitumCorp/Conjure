@@ -752,3 +752,20 @@ test("generation status counts partition generation_count and rates sum to 1", a
   const rateSum = names.reduce((s, n) => s + v(`generation_${n}_rate`), 0);
   assert.ok(Math.abs(rateSum - 1) < 1e-9, `rates sum to ${rateSum}`);
 });
+
+test("buildStats skips symlinked and oversized conjure.json instead of reading them", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "conjure-stats-sk-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const good = { intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m", files: ["a.html"], durationMs: 10, verification: { ok: true } };
+  await fs.mkdir(path.join(dir, "ok"));
+  await fs.writeFile(path.join(dir, "ok", "conjure.json"), JSON.stringify(good));
+  await fs.mkdir(path.join(dir, "link"));
+  await fs.writeFile(path.join(dir, "target.json"), JSON.stringify(good));
+  await fs.symlink(path.join(dir, "target.json"), path.join(dir, "link", "conjure.json"));
+  await fs.mkdir(path.join(dir, "big"));
+  await fs.writeFile(path.join(dir, "big", "conjure.json"), JSON.stringify({ ...good, pad: "x".repeat(1024 * 1024 + 10) }));
+  const s = await buildStats(dir);
+  assert.equal(s.builds, 1);
+  assert.equal(s.skipped, 2);
+  assert.equal(s.count, 1);
+});

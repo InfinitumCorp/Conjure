@@ -11,6 +11,7 @@ import path from "node:path";
 export const MAX_BUILDS_PER_SPACE = 5000;
 export const MAX_FILES_PER_BUILD = 500;
 const MAX_TEXT = 4000;
+const MAX_FILE_NAME = 512;
 
 const MIME = Object.freeze({
   html: "text/html", htm: "text/html", css: "text/css", js: "text/javascript", mjs: "text/javascript",
@@ -18,6 +19,13 @@ const MIME = Object.freeze({
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
   py: "text/x-python", ts: "text/typescript", csv: "text/csv", xml: "application/xml",
 });
+
+// "./a.html", "a.html" and "sub//a.html" name the same file once cleaned; "" / "." / ".." escapes are rejected.
+export const cleanFile = (f) => {
+  if (typeof f !== "string" || !f || f.length > MAX_FILE_NAME || f.includes("\0")) return null;
+  const n = path.posix.normalize(f.replace(/\\/g, "/")).replace(/\/+$/, "");
+  return n === "" || n === "." || n === ".." || n.startsWith("../") || n.startsWith("/") || path.win32.isAbsolute(f) ? null : n;
+};
 
 const mimeOf = (file) => MIME[path.extname(file).slice(1).toLowerCase()] ?? "application/octet-stream";
 const iso = (v) => {
@@ -33,6 +41,8 @@ const iso = (v) => {
 export function ingestBuild(ontology, { space, dir, manifest, userId = space, bytesOf }) {
   if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) throw new TypeError("manifest must be an object");
   const key = `${space}/${dir}`;
+  // Every row id below embeds the key; reject up front so no User/Project is written for an unusable build.
+  if (`p:${key}`.length > 256 || String(userId).length > 256 || String(space).length > 256) throw new RangeError("build id too long for the ontology");
   const createdAt = iso(manifest.createdAt) ?? new Date(0).toISOString();
   const last = Array.isArray(manifest.history) ? manifest.history.at(-1) : null;
   const finishedAt = iso(last?.at) ?? createdAt;
@@ -51,8 +61,8 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
   const promptId = `p:${key}`;
   ontology.putObject("Prompt", { id: promptId, text: String(manifest.intent ?? "").slice(0, MAX_TEXT) || "(no intent recorded)", userId, createdAt });
 
-  const provider = typeof manifest.provider === "string" && manifest.provider ? manifest.provider : "unknown";
-  const modelName = typeof manifest.model === "string" && manifest.model ? manifest.model : "unknown";
+  const provider = typeof manifest.provider === "string" && manifest.provider ? manifest.provider.slice(0, 100) : "unknown";
+  const modelName = typeof manifest.model === "string" && manifest.model ? manifest.model.slice(0, 100) : "unknown";
   const modelId = `m:${provider}/${modelName}`;
   if (!ontology.hasObject("Model", modelId)) ontology.putObject("Model", { id: modelId, provider, name: modelName });
 
@@ -73,7 +83,7 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
     ontology.link(link, genId, to);
   }
 
-  const files = (Array.isArray(manifest.files) ? manifest.files : []).filter((f) => typeof f === "string" && f).slice(0, MAX_FILES_PER_BUILD);
+  const files = (Array.isArray(manifest.files) ? manifest.files : []).map(cleanFile).filter((f) => f !== null).filter((f, i, all) => all.indexOf(f) === i).filter((f) => `a:${key}/${f}`.length <= 256).slice(0, MAX_FILES_PER_BUILD); // an over-long id would throw after the Generation was written
   const assets = [];
   for (const file of files) {
     const id = `a:${key}/${file}`;
@@ -100,6 +110,8 @@ export function ingestBuild(ontology, { space, dir, manifest, userId = space, by
   return { generation: genId, assets };
 }
 
+const MAX_MANIFEST_BYTES = 1024 * 1024;
+
 /**
  * Scan OUT/<space>/<dir>/conjure.json for the given spaces and ingest every build found. A build
  * whose record is unreadable or invalid is skipped and counted, never fatal.
@@ -123,6 +135,11 @@ export async function ingestBuilds({ ontology, lineage, root, spaces, userIdForS
     list = top === null ? [] : [...new Set([...top.map((e) => e.name), ...spacesInOntology(ontology)])];
   }
   for (const space of list) {
+    // A space name is one folder under root; "..", "." or a separator would read outside it.
+    if (typeof space !== "string" || !space || space === "." || space === ".." || /[\\/\0]/.test(space)) {
+      found.skipped++;
+      continue;
+    }
     const base = path.join(root, space);
     const all = await readDirs(base);
     const dirs = (all ?? []).slice(0, MAX_BUILDS_PER_SPACE);
@@ -131,16 +148,23 @@ export async function ingestBuilds({ ontology, lineage, root, spaces, userIdForS
     for (const d of dirs) {
       let manifest;
       try {
-        manifest = JSON.parse(await fs.readFile(path.join(base, d.name, "conjure.json"), "utf8"));
+        const mp = path.join(base, d.name, "conjure.json");
+        const mst = await fs.lstat(mp); // a symlinked or oversized record is not a build record
+        if (!mst.isFile() || mst.size > MAX_MANIFEST_BYTES) {
+          found.skipped++;
+          continue;
+        }
+        manifest = JSON.parse(await fs.readFile(mp, "utf8"));
       } catch {
         continue; // not a build folder
       }
       try {
         const sizes = new Map();
         for (const f of Array.isArray(manifest.files) ? manifest.files.slice(0, MAX_FILES_PER_BUILD) : []) {
-          if (typeof f !== "string" || f.split(/[\\/]/).includes("..")) continue;
-          const st = await fs.stat(path.join(base, d.name, f)).catch(() => null);
-          if (st?.isFile()) sizes.set(f, st.size);
+          const clean = cleanFile(f);
+          if (clean === null) continue;
+          const st = await fs.lstat(path.join(base, d.name, clean)).catch(() => null); // lstat: a symlink must not leak its target size
+          if (st?.isFile()) sizes.set(clean, st.size);
         }
         const out = ingestBuild(ontology, { space, dir: d.name, manifest, userId: userIdForSpace(space), bytesOf: (f) => sizes.get(f) });
         seen.add(d.name);

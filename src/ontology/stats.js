@@ -7,6 +7,8 @@ import { QueryEngine } from "./query.js";
 import { seedConjureOntology } from "./conjure.js";
 import { ingestBuild, MAX_BUILDS_PER_SPACE } from "./ingest.js";
 
+const MAX_MANIFEST_BYTES = 1024 * 1024;
+
 export async function buildStats(root) {
   const ontology = seedConjureOntology(new Ontology());
   const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
@@ -15,7 +17,13 @@ export async function buildStats(root) {
   for (const e of entries.filter((d) => d.isDirectory()).slice(0, MAX_BUILDS_PER_SPACE)) {
     let manifest;
     try {
-      manifest = JSON.parse(await fs.readFile(path.join(root, e.name, "conjure.json"), "utf8"));
+      const file = path.join(root, e.name, "conjure.json");
+      const st = await fs.lstat(file);
+      if (!st.isFile() || st.size > MAX_MANIFEST_BYTES) {
+        skipped++; // symlink, special file or oversized manifest: never read it
+        continue;
+      }
+      manifest = JSON.parse(await fs.readFile(file, "utf8"));
     } catch {
       continue; // not a build folder
     }
