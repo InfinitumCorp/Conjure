@@ -352,3 +352,17 @@ test("ingestBuild ignores non-integer, negative or throwing byte sizes instead o
   const bytes = Object.fromEntries(assets.map((id) => [id.split("/").pop(), o.getObject("Asset", id).bytes]));
   assert.deepEqual(bytes, { "a.html": undefined, "b.js": undefined, "c.css": undefined, "d.txt": 12, "e.md": undefined });
 });
+
+test("pruneSpace removes only vanished builds of that space and keeps shared Model/Project rows", async () => {
+  const { pruneSpace } = await import("../src/ontology/ingest.js");
+  const o = seedConjureOntology(new Ontology());
+  for (const [space, dir] of [["s", "keep"], ["s", "gone"], ["s2", "gone"]]) ingestBuild(o, { space, dir, manifest: manifest() });
+  assert.equal(pruneSpace(o, "s", new Set(["keep"])), 1);
+  assert.ok(o.hasObject("Generation", "g:s/keep"));
+  assert.ok(!o.hasObject("Generation", "g:s/gone"));
+  assert.ok(!o.hasObject("Prompt", "p:s/gone"));
+  assert.equal(o.listObjects("Asset").filter((a) => a.id.startsWith("a:s/gone/")).length, 0);
+  assert.ok(o.hasObject("Generation", "g:s2/gone"), "other spaces untouched");
+  assert.ok(o.hasObject("Project", "s"));
+  assert.equal(pruneSpace(o, "s", new Set(["keep"])), 0, "idempotent");
+});
