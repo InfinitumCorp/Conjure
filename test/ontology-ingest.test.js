@@ -366,3 +366,15 @@ test("pruneSpace removes only vanished builds of that space and keeps shared Mod
   assert.ok(o.hasObject("Project", "s"));
   assert.equal(pruneSpace(o, "s", new Set(["keep"])), 0, "idempotent");
 });
+
+test("re-ingesting a build keeps an Asset's published status and timestamps", () => {
+  const o = seedConjureOntology(new Ontology());
+  const { assets } = ingestBuild(o, { space: "s", dir: "d", manifest: manifest({ files: ["a.html"] }) });
+  const id = assets[0];
+  o.putObject("Asset", { ...o.getObject("Asset", id), status: "published", publishedAt: "2026-12-01T00:00:00.000Z" });
+  ingestBuild(o, { space: "s", dir: "d", manifest: manifest({ files: ["a.html"] }) });
+  const a = o.getObject("Asset", id);
+  assert.equal(a.status, "published");
+  assert.equal(a.publishedAt, "2026-12-01T00:00:00.000Z");
+  assert.equal(a.archivedAt, null);
+});
