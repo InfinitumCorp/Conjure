@@ -394,3 +394,20 @@ test("re-ingesting a refined build that now verifies flips its Generation to don
   assert.equal(o.getObject("Prompt", `p:${SPACE}/todo-9`).text, "v2 fixed");
   assert.equal(o.linked("fromPrompt", "Generation", generation).length, 1);
 });
+
+test("ingestBuilds skips space names that would escape the root (.., separators, NUL, non-strings) and reads nothing outside it", async (t) => {
+  const { ingestBuilds } = await import("../src/ontology/ingest.js");
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "conjure-ingest-esc-"));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const root = path.join(tmp, "out");
+  await fs.mkdir(root, { recursive: true });
+  // A real build sits OUTSIDE root; "../" must not reach it.
+  await writeBuild(tmp, "outside", "evil-1", manifest());
+  const o = new Ontology();
+  seedConjureOntology(o);
+  const bad = ["..", ".", "", "a/b", "a\\b", "x\0y", null, 5];
+  const out = await ingestBuilds({ ontology: o, root, spaces: bad });
+  assert.equal(out.skipped, bad.length);
+  assert.equal(out.builds, 0);
+  assert.equal(o.listObjects("Generation").length, 0);
+});
