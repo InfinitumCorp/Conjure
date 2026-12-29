@@ -331,3 +331,13 @@ test("ingestBuild treats a non-object verification or junk history timestamps as
     assert.equal(g.finishedAt, "2026-12-20T10:00:02.000Z", JSON.stringify(over));
   });
 });
+
+test("ingestBuild maps mime by extension case-insensitively and falls back to octet-stream", () => {
+  const o = seedConjureOntology(new Ontology());
+  const { assets } = ingestBuild(o, { space: "s", dir: "d", manifest: manifest({ files: ["A.HTML", "img.PNG", "data.unknown", "README", "x.tar.gz"] }) });
+  const mime = Object.fromEntries(assets.map((id) => [id.split("/").pop(), o.getObject("Asset", id).mime]));
+  assert.deepEqual(mime, {
+    "A.HTML": "text/html", "img.PNG": "image/png", "data.unknown": "application/octet-stream",
+    README: "application/octet-stream", "x.tar.gz": "application/octet-stream",
+  });
+});
