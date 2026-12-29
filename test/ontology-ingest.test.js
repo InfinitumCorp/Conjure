@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { MAX_FILES_PER_BUILD } from "../src/ontology/ingest.js";
 import { OntologyService, ingestBuild, Ontology, seedConjureOntology } from "../src/ontology/index.js";
 
 const SPACE = "k_" + "a".repeat(24);
@@ -410,4 +411,16 @@ test("ingestBuilds skips space names that would escape the root (.., separators,
   assert.equal(out.skipped, bad.length);
   assert.equal(out.builds, 0);
   assert.equal(o.listObjects("Generation").length, 0);
+});
+
+test("ingestBuild keeps at most MAX_FILES_PER_BUILD assets and still links every kept one", () => {
+  const o = new Ontology();
+  seedConjureOntology(o);
+  const files = Array.from({ length: MAX_FILES_PER_BUILD + 25 }, (_, i) => `f${i}.txt`);
+  const out = ingestBuild(o, { space: "s", dir: "big", manifest: manifest({ files }) });
+  assert.equal(out.assets.length, MAX_FILES_PER_BUILD);
+  assert.equal(o.listObjects("Asset").length, MAX_FILES_PER_BUILD);
+  assert.equal(o.linked("producesAsset", "Generation", "g:s/big").length, MAX_FILES_PER_BUILD);
+  assert.equal(o.linked("containsAsset", "Project", "s").length, MAX_FILES_PER_BUILD);
+  assert.ok(!o.hasObject("Asset", `a:s/big/f${MAX_FILES_PER_BUILD}.txt`));
 });
