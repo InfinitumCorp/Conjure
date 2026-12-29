@@ -303,3 +303,16 @@ test("ingestBuild rejects an unusable build up front and leaves no User or Proje
   assert.equal(o.listObjects("Project").length, 0);
   assert.equal(o.listObjects("Prompt").length, 0);
 });
+
+test("ingest survives a userIdForSpace that throws or returns a non-string, leaving no partial rows", async (t) => {
+  const { root, svc } = await setup(t);
+  for (const bad of [() => { throw new Error("lookup down"); }, () => null, () => 42, () => ({})]) {
+    const out = await svc.ingest({ root, userIdForSpace: bad });
+    assert.equal(out.builds, 0, String(bad));
+    assert.ok(out.skipped >= 3);
+    assert.equal(svc.ontology.listObjects("Generation").length, 0);
+    assert.equal(svc.ontology.listObjects("Asset").length, 0);
+  }
+  const ok = await svc.ingest({ root, userIdForSpace: (s) => s });
+  assert.equal(ok.builds, 3);
+});
