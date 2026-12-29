@@ -316,3 +316,18 @@ test("ingest survives a userIdForSpace that throws or returns a non-string, leav
   const ok = await svc.ingest({ root, userIdForSpace: (s) => s });
   assert.equal(ok.builds, 3);
 });
+
+test("ingestBuild treats a non-object verification or junk history timestamps as failed/fallback, never throws", () => {
+  const o = new Ontology();
+  seedConjureOntology(o);
+  const cases = [
+    { verification: "ok" }, { verification: null }, { verification: [true] }, { verification: { ok: "true" } },
+    { history: [{ at: "garbage" }] }, { history: [{ at: {} }, 5, "x"] },
+  ];
+  cases.forEach((over, i) => {
+    const out = ingestBuild(o, { space: SPACE, dir: `v-${i}`, manifest: manifest(over) });
+    const g = o.getObject("Generation", out.generation);
+    if ("verification" in over) assert.equal(g.status, "failed", JSON.stringify(over));
+    assert.equal(g.finishedAt, "2026-12-20T10:00:02.000Z", JSON.stringify(over));
+  });
+});
