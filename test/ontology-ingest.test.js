@@ -378,3 +378,19 @@ test("re-ingesting a build keeps an Asset's published status and timestamps", ()
   assert.equal(a.publishedAt, "2026-12-01T00:00:00.000Z");
   assert.equal(a.archivedAt, null);
 });
+
+test("re-ingesting a refined build that now verifies flips its Generation to done and updates the prompt text", () => {
+  const o = new Ontology();
+  seedConjureOntology(o);
+  const args = { space: SPACE, dir: "todo-9" };
+  const { generation } = ingestBuild(o, { ...args, manifest: manifest({ intent: "v1", verification: { ok: false } }) });
+  assert.equal(o.getObject("Generation", generation).status, "failed");
+  assert.equal(o.getObject("Generation", generation).error, "verification failed");
+  ingestBuild(o, { ...args, manifest: manifest({ intent: "v2 fixed", verification: { ok: true } }) });
+  const g = o.getObject("Generation", generation);
+  assert.equal(g.status, "done");
+  assert.equal(g.verified, true);
+  assert.equal(g.error, null);
+  assert.equal(o.getObject("Prompt", `p:${SPACE}/todo-9`).text, "v2 fixed");
+  assert.equal(o.linked("fromPrompt", "Generation", generation).length, 1);
+});
