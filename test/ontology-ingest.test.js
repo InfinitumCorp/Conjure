@@ -341,3 +341,14 @@ test("ingestBuild maps mime by extension case-insensitively and falls back to oc
     README: "application/octet-stream", "x.tar.gz": "application/octet-stream",
   });
 });
+
+test("ingestBuild ignores non-integer, negative or throwing byte sizes instead of failing", () => {
+  const o = seedConjureOntology(new Ontology());
+  const sizes = { "a.html": 1.5, "b.js": -3, "c.css": "9", "d.txt": 12 };
+  const { assets } = ingestBuild(o, {
+    space: "s", dir: "d", manifest: manifest({ files: ["a.html", "b.js", "c.css", "d.txt", "e.md"] }),
+    bytesOf: (f) => { if (f === "e.md") throw new Error("boom"); return sizes[f]; },
+  });
+  const bytes = Object.fromEntries(assets.map((id) => [id.split("/").pop(), o.getObject("Asset", id).bytes]));
+  assert.deepEqual(bytes, { "a.html": undefined, "b.js": undefined, "c.css": undefined, "d.txt": 12, "e.md": undefined });
+});
