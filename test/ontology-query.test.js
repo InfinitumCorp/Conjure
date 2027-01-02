@@ -245,3 +245,16 @@ test("agent tools: descriptors list every read tool and callTool runs them as th
   assert.throws(() => q.callTool("ontology.search", { type: "Generation", principal: owner }, alice), code("invalid_query"));
   assert.throws(() => q.callTool("ontology.drop", {}, owner), code("not_found"));
 });
+
+test("search rejects malformed text/offset/limit and pages past the end cleanly", () => {
+  const { o } = world();
+  const q = new QueryEngine({ ontology: o });
+  assert.throws(() => q.search("Prompt", { text: 5 }), code("invalid_query"));
+  assert.throws(() => q.search("Prompt", { text: "x".repeat(257) }), code("invalid_query"));
+  assert.throws(() => q.search("Generation", { offset: -1 }), code("invalid_query"));
+  assert.throws(() => q.search("Generation", { limit: 1.5 }), code("invalid_query"));
+  assert.throws(() => q.search("Generation", { limit: "2" }), code("invalid_query"));
+  const past = q.search("Generation", { offset: 50 });
+  assert.equal(past.total, 5);
+  assert.deepEqual(past.objects, []);
+});
