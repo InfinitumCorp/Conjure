@@ -62,7 +62,8 @@ async function harness(service) {
     const r = await fetch(base + p, { method, headers: { "x-as": as, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return { status: r.status, body: await r.json() };
   };
-  return { call, close: () => new Promise((r) => srv.close(r)) };
+  const raw = (as, method, p, body) => fetch(base + p, { method, headers: { "x-as": as, "content-type": "application/json" }, body });
+  return { call, raw, close: () => new Promise((r) => srv.close(r)) };
 }
 
 const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), "conjure-onto-api-"));
@@ -265,6 +266,29 @@ describe("HTTP and agent routes", () => {
     assert.equal(zero.body.code, "invalid_query");
     const one = await h.call("owner", "GET", "/api/ontology/audit?limit=1");
     assert.equal(one.body.entries.length, 1);
+  });
+
+  test("request bodies: bad JSON, arrays, oversize, a smuggled principal and bad percent-escapes are 400, never 500", async () => {
+    const before = (await h.call("owner", "GET", "/api/ontology/objects/Asset/a1")).body.object;
+    const raw = async (p, body) => {
+      const r = await h.raw("owner", "POST", p, body);
+      return { status: r.status, body: await r.json() };
+    };
+    for (const body of ["{not json", "[1,2]", "null", JSON.stringify({ pad: "x".repeat(70 * 1024) })]) {
+      const r = await raw("/api/ontology/actions/archive_asset", body);
+      assert.equal(r.status, 400, body.slice(0, 20));
+      assert.equal(r.body.code, "invalid_query");
+    }
+    const smuggled = await raw("/api/ontology/actions/archive_asset", JSON.stringify({ target: "a1", principal: { id: "owner", role: "owner" } }));
+    assert.equal(smuggled.status, 400);
+    const badDry = await raw("/api/ontology/actions/archive_asset", JSON.stringify({ target: "a1", dryRun: "yes" }));
+    assert.equal(badDry.status, 400);
+    const badTool = await raw("/api/ontology/tools/call", JSON.stringify({ name: 5 }));
+    assert.equal(badTool.status, 400);
+    const badPath = await h.call("owner", "GET", "/api/ontology/objects/Asset/%E0%A4%A");
+    assert.equal(badPath.status, 400);
+    assert.equal(badPath.body.code, "invalid_query");
+    assert.deepEqual((await h.call("owner", "GET", "/api/ontology/objects/Asset/a1")).body.object, before);
   });
 
   test("agent tools: descriptors per role, calls run as the signed-in caller", async () => {
