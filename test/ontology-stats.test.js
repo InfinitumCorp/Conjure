@@ -769,3 +769,22 @@ test("buildStats skips symlinked and oversized conjure.json instead of reading t
   assert.equal(s.skipped, 2);
   assert.equal(s.count, 1);
 });
+
+test("buildStats ignores plain files and folders without a manifest, and counts rejected manifests as skipped", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "conjure-stats-mix-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const root = path.join(dir, "out");
+  await fs.mkdir(path.join(root, "good"), { recursive: true });
+  await fs.mkdir(path.join(root, "empty"), { recursive: true });
+  await fs.mkdir(path.join(root, "arr"), { recursive: true });
+  await fs.writeFile(path.join(root, "stray.txt"), "not a build");
+  await fs.writeFile(
+    path.join(root, "good", "conjure.json"),
+    JSON.stringify({ intent: "x", createdAt: "2026-01-01T00:00:00Z", provider: "p", model: "m1", files: ["a.html"], durationMs: 100, verification: { ok: true } }),
+  );
+  await fs.writeFile(path.join(root, "arr", "conjure.json"), "[]");
+  const s = await buildStats(root);
+  assert.equal(s.builds, 1);
+  assert.equal(s.count, 1);
+  assert.equal(s.skipped + s.builds, 2, "array manifest is skipped or ingested, never silently lost");
+});
