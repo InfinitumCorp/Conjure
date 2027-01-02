@@ -258,3 +258,12 @@ test("search rejects malformed text/offset/limit and pages past the end cleanly"
   assert.equal(past.total, 5);
   assert.deepEqual(past.objects, []);
 });
+
+test("paths: same start and goal gives no paths, and a links filter restricts every step", () => {
+  const { q } = world();
+  assert.deepEqual(q.paths({ type: "Project", pk: "pr1" }, { type: "Project", pk: "pr1" }, { maxDepth: 6 }), []);
+  const ps = q.paths({ type: "Project", pk: "pr1" }, { type: "Model", pk: "m-smart" }, { maxDepth: 4, links: ["containsAsset", "producesAsset", "usesModel"] });
+  assert.ok(ps.length >= 1);
+  for (const p of ps) for (const s of p.steps) assert.ok(["containsAsset", "producesAsset", "usesModel"].includes(s.link));
+  assert.deepEqual(q.paths({ type: "Project", pk: "pr1" }, { type: "Model", pk: "m-smart" }, { maxDepth: 4, links: ["containsAsset"] }), []);
+});
